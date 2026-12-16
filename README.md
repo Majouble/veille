@@ -88,14 +88,18 @@ Tests : `node tests/administration.test.js` (27 vérifications sur un faux docum
 | --- | --- |
 | `n8n/W1_Collecte.json` | W1 · Collecte : relève les sources dues, compare à Liens_vus, crée les fiches, traite signalements et relances |
 | `n8n/W1a_Lecture_des_articles.json` | W1a · Lecture des articles : robots.txt, page ou PDF, texte dans Textes, fiche complétée |
+| `n8n/W2_Decouverte_des_sources.json` | W2 · Découverte des sources : trouve seul le mode de collecte d'une source active (flux déclaré, adresse courante de flux, plan du site, motif de lien, sinon suivi à la main) |
 | `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js` sont recopiés dans les nœuds qui en ont besoin) |
 | `n8n/construire.py` | Reconstruit les deux fichiers JSON à partir de `n8n/code/` |
-| `n8n/tests/` | Fonctions de lecture (31 vérifications) et simulation des nœuds Code sur un scénario complet (35) |
+| `n8n/tests/` | Fonctions de lecture (31 vérifications), simulation des nœuds Code de W1 et W1a (35) et de W2 sur sept sites fictifs (13) |
 
 Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
 renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les
 spécifications, section « Installer W1 et W1a ».
 
-Après une modification de `n8n/code/` : `python3 n8n/construire.py`, puis les tests. La reconstruction tire de nouveaux
+W2 tourne toutes les 15 minutes de 7 h à 20 h, et sur webhook : dans Grist, un webhook sur la table Sources, colonne
+« prête » `A_decouvrir`, vers l'adresse du nœud « Source à découvrir (Grist) ». Renseigner aussi son nœud « Réglages ».
+
+Après une modification de `n8n/code/` : `python3 n8n/construire.py [W1] [W2]`, puis les tests. La reconstruction tire de nouveaux
 identifiants de nœuds et un nouveau chemin de webhook : réimporter les deux workflows et mettre à jour l'adresse du
 webhook dans Grist.

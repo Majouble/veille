@@ -1,5 +1,13 @@
 # Journal des versions
 
+## W2 0.1.0-alpha.1 et modèle 0.4.2 (16/12/2026)
+
+- W2 · Découverte des sources : pour chaque source active sans mode de collecte, cochée « Redécouvrir » ou en erreur
+  depuis plus d'un jour, essaie dans l'ordre le flux déclaré par la page d'accueil, six adresses courantes de flux,
+  le plan du site déclaré par robots.txt (ou /sitemap.xml), un motif de lien deviné ; sinon suivi à la main. Respecte
+  robots.txt, une adresse toutes les 1,5 seconde ; un site injoignable garde son mode et sera réessayé six heures après.
+- Modèle 0.4.2 : Sources.Redecouvrir (case) et Sources.A_decouvrir (formule, colonne « prête » du webhook de W2).
+
 ## Administration 0.1.0-alpha.1 (16/12/2026)
 
 - Widget d'administration : plan d'installation du modèle v0.4.1 (17 tables, 199 colonnes, déclencheurs, listes de

@@ -1,0 +1,37 @@
+// ===== Découverte d'une source : flux déclarés, adresses courantes, plans du site, motif de lien =====
+const CHEMINS_FLUX = ['/feed', '/rss', '/rss.xml', '/feed.xml', '/atom.xml', '/index.xml'];
+function fluxDeclares(html, base) {
+  const res = [];
+  for (const m of String(html ?? '').matchAll(/<link\b[^>]*>/gi)) {
+    const a = attributs(m[0]);
+    if ((a.rel || '').toLowerCase().split(/\s+/).includes('alternate') && /(rss|atom)\+xml/i.test(a.type || '')) {
+      const lien = absolu(a.href, base);
+      if (lien && !res.includes(lien) && !/comments?\/feed|commentaires/i.test(lien)) res.push(lien);
+    }
+  }
+  return res.slice(0, 3);
+}
+function plansDeclares(robots, base) {
+  const res = [];
+  for (const m of String(robots ?? '').matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)) { const l = absolu(m[1], base); if (l && !res.includes(l)) res.push(l); }
+  // un plan « news » d'abord : il ne garde que les articles récents
+  return res.sort((a, b) => /news|actu/i.test(b) - /news|actu/i.test(a)).slice(0, 2);
+}
+const estFlux = (corps) => /<(rss|feed|rdf:RDF)\b/i.test(String(corps ?? ''));
+// Motif de lien : le premier dossier de chemin le plus fréquent parmi les liens à titre long du site
+function devinerMotif(html, base) {
+  const hote = nomDuSite(base);
+  const compte = new Map();
+  for (const m of String(html ?? '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const lien = absolu(attributs(m[1]).href, base);
+    if (!lien || nomDuSite(lien) !== hote) continue;
+    const segments = new URL(lien).pathname.split('/').filter(Boolean);
+    if (segments.length < 2 || texteBrut(m[2]).length < 25) continue;
+    const motif = '/' + segments[0] + '/';
+    compte.set(motif, (compte.get(motif) || 0) + 1);
+  }
+  const [motif, nombre] = [...compte].sort((a, b) => b[1] - a[1])[0] || [];
+  if (!motif || nombre < 5) return null;
+  return { motif, liens: lirePage(html, base, motif) };
+}
+// ===== fin de la découverte =====

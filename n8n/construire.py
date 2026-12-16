@@ -1,7 +1,10 @@
-import json, uuid, pathlib
+import json, uuid, pathlib, sys
+# python3 construire.py [W1] [W2] : les workflows à réécrire (tous par défaut). Chaque réécriture tire de nouveaux
+# identifiants et un nouveau chemin de webhook : à réimporter dans n8n.
+CIBLES = set(sys.argv[1:]) or {'W1', 'W2'}
 R = pathlib.Path(__file__).resolve().parent
 C = R / 'code'
-MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction']}
+MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'decouverte']}
 
 def code(fichier, modules=(), chaque=False):
     corps = (C / fichier).read_text()
@@ -185,8 +188,40 @@ for s, d, o in [("Toutes les heures en journée", "Réglages", 0), ("Signalement
                 ("Lire les signalements ?", "Lire les articles signalés (W1a)", 0)]:
     w.lie(s, d, o)
 
+# ======================= W2 · Découverte des sources =======================
+d = W('W2 · Découverte des sources')
+RD = "$('Réglages').first().json.reglages"
+d.n("Toutes les 15 minutes en journée", 'n8n-nodes-base.scheduleTrigger', 1.2,
+    {'rule': {'interval': [{'field': 'cronExpression', 'expression': '*/15 7-20 * * *'}]}}, [0, 300])
+d.n("Source à découvrir (Grist)", 'n8n-nodes-base.webhook', 2,
+    {'httpMethod': 'POST', 'path': 'veille-decouverte-' + uuid.uuid4().hex[:16], 'options': {}}, [0, 500], webhookId=str(uuid.uuid4()))
+d.n("Réglages", 'n8n-nodes-base.code', CODEV, code('w2/reglages.js'), [220, 400])
+p, x = grist('GET', '/tables/Sources/records', RD, requete=[('filter', '{"Active":[true]}')], retry=True)
+d.n("Lire les sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [440, 400], **x)
+d.n("Sources à découvrir", 'n8n-nodes-base.code', CODEV, code('w2/sources_a_decouvrir.js', ['outils']), [660, 400])
+d.n("Une source à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [880, 400])
+d.n("Fin", 'n8n-nodes-base.noOp', 1, {}, [1100, 200])
+d.n("Lire robots.txt", 'n8n-nodes-base.httpRequest', HTTPV, site('={{ $json.source.robots }}', '={{ $json.reglages.agent_http }}', delai=10000), [1100, 400], **TOL)
+d.n("Lire l'accueil", 'n8n-nodes-base.httpRequest', HTTPV, site("={{ $('Une source à la fois').item.json.source.site }}", "={{ $('Une source à la fois').item.json.reglages.agent_http }}"), [1320, 400], **TOL)
+d.n("Analyser l'accueil", 'n8n-nodes-base.code', CODEV, code('w2/analyser_accueil.js', ['outils', 'lecture', 'extraction', 'decouverte']), [1540, 400])
+cand = site('={{ $json.url }}', "={{ $('Une source à la fois').first().json.reglages.agent_http }}", delai=15000)
+cand['options']['batching'] = {'batch': {'batchSize': 1, 'batchInterval': 1500}}  # une adresse toutes les 1,5 seconde
+d.n("Essayer les adresses", 'n8n-nodes-base.httpRequest', HTTPV, cand, [1760, 400], **TOL)
+d.n("Choisir le mode", 'n8n-nodes-base.code', CODEV, code('w2/choisir_mode.js', ['outils', 'lecture', 'extraction', 'decouverte']), [1980, 400])
+p, x = grist('POST', '/apply', RD, corps='={{ JSON.stringify($json.actions) }}')
+d.n("Enregistrer dans Sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [2200, 400], **x)
+for s_, d_, o in [("Toutes les 15 minutes en journée", "Réglages", 0), ("Source à découvrir (Grist)", "Réglages", 0),
+                  ("Réglages", "Lire les sources", 0), ("Lire les sources", "Sources à découvrir", 0),
+                  ("Sources à découvrir", "Une source à la fois", 0), ("Une source à la fois", "Fin", 0),
+                  ("Une source à la fois", "Lire robots.txt", 1), ("Lire robots.txt", "Lire l'accueil", 0),
+                  ("Lire l'accueil", "Analyser l'accueil", 0), ("Analyser l'accueil", "Essayer les adresses", 0),
+                  ("Essayer les adresses", "Choisir le mode", 0), ("Choisir le mode", "Enregistrer dans Sources", 0),
+                  ("Enregistrer dans Sources", "Une source à la fois", 0)]:
+    d.lie(s_, d_, o)
+
 out = R
 out.mkdir(exist_ok=True)
-(out / 'W1a_Lecture_des_articles.json').write_text(json.dumps(a.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris', 'callerPolicy': 'workflowsFromSameOwner'}), ensure_ascii=False, indent=2))
-(out / 'W1_Collecte.json').write_text(json.dumps(w.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
-print(len(a.nodes), 'nœuds W1a ;', len(w.nodes), 'nœuds W1')
+if 'W1' in CIBLES: (out / 'W1a_Lecture_des_articles.json').write_text(json.dumps(a.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris', 'callerPolicy': 'workflowsFromSameOwner'}), ensure_ascii=False, indent=2))
+if 'W1' in CIBLES: (out / 'W1_Collecte.json').write_text(json.dumps(w.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
+if 'W2' in CIBLES: (out / 'W2_Decouverte_des_sources.json').write_text(json.dumps(d.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
+print(len(a.nodes), 'nœuds W1a ;', len(w.nodes), 'nœuds W1 ;', len(d.nodes), 'nœuds W2')

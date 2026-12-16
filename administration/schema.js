@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.1 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.2 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.1";
+  const VERSION_MODELE = "0.4.2";
 
   const TABLES = [
     { id: "Agents", colonnes: [
@@ -68,6 +68,8 @@
       {"id": "Adresse_expediteur", "type": "Text"},
       {"id": "Etat_flux", "type": "Text"},
       {"id": "Verifie_le", "type": "DateTime:Europe/Paris"},
+      {"id": "Redecouvrir", "type": "Bool"},
+      {"id": "A_decouvrir", "type": "Bool", "formule": "$Active and bool($Site) and (not $Mode_collecte or $Redecouvrir)"},
       {"id": "Derniere_collecte", "type": "DateTime:Europe/Paris", "formule": "j = Journal_collecte.lookupRecords(Source=$id)\nreturn max(j.Debut) if j else None"},
       {"id": "A_relever", "type": "Bool", "formule": "if not $Active or $Mode_collecte in (\"Manuel\", \"Lettre d'information\"):\n  return False\nheures = {\"Toutes les 2 heures\": 2, \"Quotidien\": 24, \"Hebdomadaire\": 168}.get($Rythme, 24)\nreturn not $Derniere_collecte or (NOW() - $Derniere_collecte).total_seconds() >= heures * 3600"},
       {"id": "Nb_fiches", "type": "Int", "formule": "len(Fiches_veille.lookupRecords(Source=$id))"},
@@ -341,7 +343,7 @@
       [ROLE("Animateur"), "+CRUD", "animateur : valide et fusionne les tags (RG-07, RG-08)"],
       ['user.Agent.Role_veille != "Lecteur" and newRec.Statut == "Proposé"', "+C", "tout agent sauf lecteur : proposer un tag (RG-07)"],
     ] },
-    { table: "Sources", colonnes: "Mode_collecte,Flux,Motif_lien,Selecteur,Etat_flux,Verifie_le", regles: [
+    { table: "Sources", colonnes: "Mode_collecte,Flux,Motif_lien,Selecteur,Etat_flux,Verifie_le,Redecouvrir", regles: [
       [AUTOMATE_OU_ANIMATEUR, "+U", "n8n et animateur : réglages de collecte (RG-31)"],
     ] },
     { table: "Sources", colonnes: "*", regles: [...tete("Sources"), [ROLE("Animateur"), "+CRUD", "animateur : sources"]] },

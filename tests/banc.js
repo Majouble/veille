@@ -1,0 +1,30 @@
+// Monte une page de test : la liseuse réelle, avec le faux Grist et le document fictif, servie en local.
+const fs = require('fs'), path = require('path'), http = require('http');
+const racine = path.resolve(__dirname, '..');
+const { tables } = require('./donnees-test.js');
+tables.Agents = { id: [7], Axes_suivis: [['L', 1, 2]] };
+const rest = { Textes: [{ id: 1, fields: { Fiche: 1, Texte: 'Premier paragraphe du texte intégral.\n\nSecond paragraphe, avec <balise> échappée.', Origine: 'Page', Article_payant: false } }],
+  Liens_vus: [{ id: 9, fields: { Lien: 'https://ouest-france.fr/a', Fiche: 2, Statut_fiche: 'À qualifier', Fiche_creee_le: Math.floor(Date.now() / 1000) - 5 * 3600 } },
+    { id: 10, fields: { Lien: 'https://lemonde.fr/rejet', Fiche: 3, Statut_fiche: 'Rejeté', Fiche_creee_le: Math.floor(Date.now() / 1000) - 86400 } }] };
+function pageAvec(tablesPage) { return fs.readFileSync(path.join(racine, 'liseuse/index.html'), 'utf8')
+  .replace('<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>',
+    `<script>window.TABLES_TEST=${JSON.stringify(tablesPage)};window.REST_TEST=${JSON.stringify(rest)};</script><script src="/tests/faux-grist.js"></script>`); }
+// ?beaucoup : 40 fiches de plus, pour éprouver le défilement continu
+function beaucoup() {
+  const t = JSON.parse(JSON.stringify(tables)); const f = t.Fiches_veille; const n = f.id.length;
+  for (let i = 0; i < 40; i++) { for (const k of Object.keys(f)) f[k].push(f[k][0]); f.id[f.id.length - 1] = 100 + i; f.Titre[f.Titre.length - 1] = 'Fiche ' + i; }
+  return t;
+}
+function servir() {
+  return new Promise((ok) => {
+    const s = http.createServer((req, res) => {
+      const u = decodeURIComponent(req.url.split('?')[0]);
+      if (u === '/liseuse/' || u === '/liseuse/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pageAvec(req.url.includes('beaucoup') ? beaucoup() : tables)); }
+      const f = path.join(racine, u);
+      if (!f.startsWith(racine) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript; charset=utf-8' : f.endsWith('.css') ? 'text/css' : 'text/plain' });
+      res.end(fs.readFileSync(f));
+    }).listen(0, () => ok(s));
+  });
+}
+module.exports = { servir };

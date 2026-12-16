@@ -1,0 +1,548 @@
+/* =====================================================================
+   Veille — liseuse : affichage et gestes de l'agent
+   ---------------------------------------------------------------------
+   Lire le fil des fiches, ouvrir une fiche et son texte intégral, signaler une lecture, qualifier (référents et
+   animateur), régler ses sujets. Les règles sont dans liseuse-moteur.js ; les droits réels, dans les règles d'accès
+   de Grist (la liseuse ne fait que masquer les gestes impossibles).
+   Lectures : Donnees.lire à l'ouverture et à chaque changement signalé par Grist ; texte intégral et Liens_vus par
+   l'API REST de Grist avec le jeton d'accès du widget (jamais écrit dans la page). Écritures : Donnees.ecrire.
+
+   Définit : rien de global (état dans etatLiseuse).
+   Utilise : Outils (esc, $, dates, stockage), Donnees, LiseuseMoteur, grist (API des widgets).
+   ===================================================================== */
+(function () {
+  "use strict";
+
+  const VERSION = "0.1.0-alpha.1 (16/12/2026)";
+  const M = window.LiseuseMoteur;
+  const { esc, $, dates, stockage } = window.Outils;
+  const S = M.VALEURS.statuts;
+  const CLE_PREFERENCES = "veille-liseuse";
+
+  const etatLiseuse = {
+    modele: null,
+    onglet: null,
+    filtres: { recherche: "", statut: "", axe: "", nature: "", tag: "", public: "", typeSource: "", periode: null },
+    affichees: [], // fiches du fil, dans l'ordre
+    nbAffichees: 0, // combien sont déjà dans la page (défilement continu)
+    ouverte: 0, // fiche ouverte
+    saisie: false, // une saisie est en cours dans la fiche ouverte : ne pas la redessiner
+    jeton: null, // { token, baseUrl, le }
+    minuteur: null,
+  };
+
+  /* ---------- Messages ---------- */
+  let minuteurMessage = null;
+  function message(texte, erreur) {
+    const zone = $("message");
+    zone.textContent = texte;
+    zone.className = "message" + (erreur ? " erreur" : "");
+    zone.hidden = false;
+    clearTimeout(minuteurMessage);
+    minuteurMessage = setTimeout(() => (zone.hidden = true), erreur ? 9000 : 5000);
+  }
+
+  /* ---------- API REST de Grist avec le jeton du widget (texte intégral, Liens_vus) ---------- */
+  async function jeton() {
+    const j = etatLiseuse.jeton;
+    if (j && Date.now() - j.le < 60000) return j;
+    const reponse = await grist.docApi.getAccessToken({ readOnly: true });
+    etatLiseuse.jeton = { token: reponse.token, baseUrl: reponse.baseUrl, le: Date.now() };
+    return etatLiseuse.jeton;
+  }
+  async function lireEnregistrements(table, filtre) {
+    const j = await jeton();
+    const adresse = `${j.baseUrl}/tables/${table}/records?filter=${encodeURIComponent(JSON.stringify(filtre))}&auth=${encodeURIComponent(j.token)}`;
+    const reponse = await fetch(adresse);
+    if (!reponse.ok) throw new Error(`lecture de ${table} refusée (${reponse.status})`);
+    return (await reponse.json()).records || [];
+  }
+
+  /* ---------- Écriture ---------- */
+  async function ecrire(actions, texteReussite) {
+    try {
+      const resultat = await Donnees.ecrire(actions);
+      if (texteReussite) message(texteReussite);
+      planifierRechargement(300);
+      return resultat;
+    } catch (erreur) {
+      console.error(erreur);
+      message("Enregistrement refusé par Grist : " + (erreur.message || erreur), true);
+      return null;
+    }
+  }
+
+  /* ---------- Chargement ---------- */
+  async function charger() {
+    const T = M.TABLES;
+    const [fiches, lectures, utilisateurs, axes, tags, sources, config] = await Promise.all(
+      [T.fiches, T.lectures, T.utilisateurs, T.axes, T.tags, T.sources, T.config].map((t) => Donnees.lireSiPresente(t)),
+    );
+    if (!fiches) return afficherAbsence("La table Fiches_veille est illisible : le document n'est pas installé, ou vous n'y avez pas accès.");
+    etatLiseuse.modele = M.preparer({ fiches, lectures, utilisateurs, axes, tags, sources, config });
+    const u = etatLiseuse.modele.utilisateur;
+    if (!u) return afficherAbsence("Votre compte n'est pas inscrit dans l'équipe de veille. Demandez à l'animateur de vous ajouter.");
+    if (etatLiseuse.onglet === null) premiereOuverture();
+    $("bouton-signaler").hidden = !M.droits(u, null).signaler;
+    rendreFiltres();
+    rendreOnglets();
+    rendreFil(false);
+    const ouverte = etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte);
+    if (ouverte && !etatLiseuse.saisie) rendreDetail(ouverte);
+  }
+  function planifierRechargement(delai = 800) {
+    clearTimeout(etatLiseuse.minuteur);
+    etatLiseuse.minuteur = setTimeout(() => charger().catch((e) => { console.error(e); message("Lecture du document impossible : " + e.message, true); }), delai);
+  }
+  function afficherAbsence(texte) {
+    $("cartes").innerHTML = `<li class="vide">${esc(texte)}</li>`;
+    $("pied-fil").textContent = "";
+  }
+  function premiereOuverture() {
+    const m = etatLiseuse.modele;
+    const pref = stockage.lireJSON(CLE_PREFERENCES, {}) || {};
+    Object.assign(etatLiseuse.filtres, pref.filtres || {});
+    if (etatLiseuse.filtres.periode === null) etatLiseuse.filtres.periode = String(m.config.liseuse.periode_jours);
+    const onglets = ongletsDisponibles().map((o) => o.cle);
+    etatLiseuse.onglet = onglets.includes(pref.onglet) ? pref.onglet : m.utilisateur.axesSuivis.length ? "sujets" : "fonds";
+  }
+  const memoriser = () => stockage.ecrireJSON(CLE_PREFERENCES, { onglet: etatLiseuse.onglet, filtres: { ...etatLiseuse.filtres, recherche: "" } });
+
+  /* ---------- Onglets et filtres ---------- */
+  function ongletsDisponibles() {
+    const u = etatLiseuse.modele.utilisateur;
+    const liste = [{ cle: "sujets", libelle: "Mes sujets" }, { cle: "fonds", libelle: "Tout le fonds" }, { cle: "favoris", libelle: "Mes favoris" }];
+    if (M.droits(u, null).fileAQualifier) liste.push({ cle: "qualifier", libelle: "À qualifier" });
+    return liste;
+  }
+  function rendreOnglets() {
+    const m = etatLiseuse.modele;
+    const enAttente = M.fichesAffichees(m, { onglet: "qualifier", periode: 0 }).length;
+    $("onglets").innerHTML = ongletsDisponibles().map((o) =>
+      `<button type="button" role="tab" data-onglet="${o.cle}" aria-selected="${o.cle === etatLiseuse.onglet}">${esc(o.libelle)}${
+        o.cle === "qualifier" ? `<span class="nombre">(${enAttente})</span>` : ""}</button>`).join("");
+  }
+  function options(liste, valeur, tous) {
+    return `<option value="">${esc(tous)}</option>` + liste.map(([v, libelle]) =>
+      `<option value="${esc(v)}"${String(v) === String(valeur) ? " selected" : ""}>${esc(libelle)}</option>`).join("");
+  }
+  function rendreFiltres() {
+    const m = etatLiseuse.modele;
+    const f = etatLiseuse.filtres;
+    const typesSource = [...new Set([...m.sources.values()].map((s) => s.typeSource).filter(Boolean))].sort();
+    const champ = (cle, libelle, html) => `<label><span class="lecteur-ecran">${libelle}</span><select data-filtre="${cle}" aria-label="${libelle}">${html}</select></label>`;
+    $("filtres").innerHTML = [
+      champ("statut", "Statut", options([["qualifiees", "Qualifiées"], ["aqualifier", "À qualifier"]], f.statut, "Statut : toutes")),
+      champ("axe", "Axe", options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), f.axe, "Tous les axes")),
+      champ("nature", "Nature", options(m.config.natures.map((n) => [n, n]), f.nature, "Toutes les natures")),
+      champ("tag", "Tag", options(m.tags.filter((g) => g.statut === "Validé").map((g) => [g.id, g.libelle]), f.tag, "Tous les tags")),
+      champ("public", "Public", options(m.config.publics.map((p) => [p, p]), f.public, "Tous les publics")),
+      champ("typeSource", "Type de source", options(typesSource.map((t) => [t, t]), f.typeSource, "Tous les types de source")),
+      champ("periode", "Période", M.VALEURS.periodes.map((p) => `<option value="${p.jours}"${String(p.jours) === String(f.periode) ? " selected" : ""}>${esc(p.libelle)}</option>`).join("")),
+    ].join("");
+  }
+
+  function compterFiltres() {
+    const n = Object.entries(etatLiseuse.filtres).filter(([k, v]) => !["recherche", "periode"].includes(k) && v).length;
+    $("bouton-filtres").textContent = n ? `Filtres (${n})` : "Filtres";
+  }
+
+  /* ---------- Fil de cartes, en défilement continu ---------- */
+  function dateFiche(f) {
+    if (f.datePublication) return new Date(f.datePublication * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+    return f.collecteLe ? dates.date(f.collecteLe, { day: "numeric", month: "short", year: "numeric" }) : "";
+  }
+  function pucesFiche(f) {
+    const p = [];
+    if (f.statut === S.aQualifier) {
+      p.push('<span class="puce attente">À qualifier</span>');
+      if (f.nomAxe) p.push(`<span class="puce grise">Axe pressenti : ${esc(f.nomAxe)}</span>`);
+    } else {
+      if (f.nomAxe) p.push(`<span class="puce">${esc(f.nomAxe)}</span>`);
+      if (f.nature) p.push(`<span class="puce grise">${esc(f.nature)}</span>`);
+      if (f.statut === S.archive) p.push('<span class="puce grise">Archivée</span>');
+    }
+    if (f.doublonDe) p.push('<span class="puce attente">Doublon</span>');
+    else if (f.procheDe) p.push('<span class="puce grise">Proche d\'une autre fiche</span>');
+    if (f.texteDisponible) p.push('<span class="puce grise">Texte disponible</span>');
+    return `<div class="puces">${p.join("")}</div>`;
+  }
+  function carteHtml(f) {
+    const apercu = f.statut !== S.aQualifier && f.resume ? f.resume : f.extrait || f.pourquoi;
+    const classes = ["carte", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
+    return `<li class="${classes}" data-fiche="${f.id}" tabindex="0" aria-label="${esc(f.titre)}${f.lecture ? "" : ", non lue"}">
+      <h3>${esc(f.titre)}</h3>
+      <div class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f)].filter(Boolean).join(" · "))}</div>
+      ${apercu ? `<p class="apercu">${esc(apercu)}</p>` : ""}
+      ${pucesFiche(f)}</li>`;
+  }
+  function messageVide() {
+    const u = etatLiseuse.modele.utilisateur;
+    const filtre = Object.entries(etatLiseuse.filtres).some(([k, v]) => k !== "periode" && v);
+    if (filtre) return 'Aucune fiche ne correspond à ces filtres. <button type="button" class="lien" data-geste="effacer-filtres">Effacer les filtres</button>';
+    switch (etatLiseuse.onglet) {
+      case "sujets":
+        return u.axesSuivis.length ? "Aucune fiche sur vos sujets pour cette période."
+          : 'Vous ne suivez encore aucun axe. <button type="button" class="lien" data-geste="sujets">Choisir mes sujets</button>';
+      case "favoris": return "Aucun favori : ajoutez-en depuis une fiche ouverte.";
+      case "qualifier": return "Rien à qualifier. Merci !";
+      default: return "Aucune fiche pour cette période.";
+    }
+  }
+  function rendreFil(depuisLeDebut) {
+    const m = etatLiseuse.modele;
+    const lot = m.config.liseuse.lot_cartes || 30;
+    etatLiseuse.affichees = M.fichesAffichees(m, { onglet: etatLiseuse.onglet, ...etatLiseuse.filtres });
+    compterFiltres();
+    etatLiseuse.nbAffichees = Math.min(etatLiseuse.affichees.length, Math.max(lot, depuisLeDebut ? 0 : etatLiseuse.nbAffichees));
+    if (depuisLeDebut) { etatLiseuse.nbAffichees = Math.min(lot, etatLiseuse.affichees.length); $("fil").scrollTop = 0; }
+    $("cartes").innerHTML = etatLiseuse.affichees.length
+      ? etatLiseuse.affichees.slice(0, etatLiseuse.nbAffichees).map(carteHtml).join("")
+      : `<li class="vide">${messageVide()}</li>`;
+    rendrePied();
+    requestAnimationFrame(remplirSiVisible);
+  }
+  // défilement continu : un nouveau lot dès que le bas de la liste approche (à 400 px près)
+  function remplirSiVisible() {
+    const fil = $("fil");
+    if (etatLiseuse.nbAffichees < etatLiseuse.affichees.length && fil.scrollHeight - fil.scrollTop - fil.clientHeight < 400) ajouterLot();
+  }
+  function rendrePied() {
+    const total = etatLiseuse.affichees.length;
+    $("pied-fil").textContent = !total ? "" : etatLiseuse.nbAffichees < total
+      ? `${etatLiseuse.nbAffichees} fiches sur ${total} · les suivantes s'affichent en descendant`
+      : `${total} fiche${total > 1 ? "s" : ""}, toutes affichées`;
+  }
+  function ajouterLot() {
+    const lot = etatLiseuse.modele.config.liseuse.lot_cartes || 30;
+    const debut = etatLiseuse.nbAffichees;
+    if (debut >= etatLiseuse.affichees.length) return;
+    etatLiseuse.nbAffichees = Math.min(etatLiseuse.affichees.length, debut + lot);
+    $("cartes").insertAdjacentHTML("beforeend", etatLiseuse.affichees.slice(debut, etatLiseuse.nbAffichees).map(carteHtml).join(""));
+    rendrePied();
+    requestAnimationFrame(remplirSiVisible);
+  }
+
+  /* ---------- Fiche ouverte ---------- */
+  async function ouvrir(id) {
+    const f = etatLiseuse.modele.parFiche.get(id);
+    if (!f || f.statut === S.rejete) return message("Cette fiche n'est pas visible dans la liseuse (rejetée, ou réservée à un autre bureau).", true);
+    etatLiseuse.ouverte = id;
+    etatLiseuse.saisie = false;
+    document.querySelectorAll(".carte.ouverte").forEach((c) => c.classList.remove("ouverte"));
+    const carte = document.querySelector(`.carte[data-fiche="${id}"]`);
+    if (carte) carte.classList.add("ouverte");
+    rendreDetail(f);
+    if (!f.lecture) { // ouvrir une carte la marque « lue »
+      const r = await ecrire([M.actionLecture(f, {})]);
+      if (r && r.retValues) f.lecture = { id: r.retValues[0], lu: true, favori: false, note: "", propose: false, remarque: "" };
+      if (carte) carte.classList.remove("non-lue");
+    }
+  }
+  function fermer() {
+    etatLiseuse.ouverte = 0;
+    etatLiseuse.saisie = false;
+    $("detail").hidden = true;
+    document.querySelectorAll(".carte.ouverte").forEach((c) => c.classList.remove("ouverte"));
+  }
+  function rendreDetail(f) {
+    const m = etatLiseuse.modele;
+    const d = M.droits(m.utilisateur, f);
+    const l = f.lecture || {};
+    const zone = $("detail");
+    zone.hidden = false;
+    zone.innerHTML = `
+      <button type="button" class="retour secondaire" data-geste="fermer">← Retour au fil</button>
+      ${pucesFiche(f)}
+      <h2>${esc(f.titre)}</h2>
+      <p class="meta">${esc([f.source ? f.source.nom : "Hors source suivie", f.typeMedia, dateFiche(f), f.voie ? "entrée : " + f.voie : ""].filter(Boolean).join(" · "))}</p>
+      <div class="actions barre-bas">
+        ${f.lien ? `<a class="bouton" href="${esc(f.lien)}" target="_blank" rel="noopener noreferrer">Lire l'article sur le site</a>` : ""}
+        <button type="button" data-geste="favori" aria-pressed="${!!l.favori}">${l.favori ? "★ Favori" : "☆ Favori"}</button>
+        <button type="button" data-geste="proposer" aria-pressed="${!!l.propose}">Proposer pour la newsletter</button>
+        ${d.relancer ? '<button type="button" class="secondaire" data-geste="relancer">Relancer la lecture</button>' : ""}
+      </div>
+      ${d.qualifier ? qualificationHtml(f) : ""}
+      ${f.statut !== S.aQualifier && (f.resume || f.commentaire) ? `<section><h3>Résumé</h3><p>${esc(f.resume)}</p>
+        ${f.commentaire ? `<h3>Commentaire d'analyste</h3><p>${esc(f.commentaire)}</p>` : ""}
+        ${f.libellesTags.length ? `<p class="meta">Tags : ${esc(f.libellesTags.join(", "))}</p>` : ""}
+        ${f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}</section>` : ""}
+      ${f.pourquoi ? `<section><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
+      <section><h3>Texte</h3><div class="texte" id="texte-integral"><p class="meta">Lecture du texte…</p></div></section>
+      <section><h3>Ma note personnelle</h3>
+        <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
+        <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>
+      <section><h3>Remarque au référent</h3>
+        <p class="meta">Une erreur de qualification, un doublon, une précision : le référent la lit sans votre nom.</p>
+        <textarea id="remarque" rows="2" aria-label="Remarque au référent">${esc(l.remarque || "")}</textarea>
+        <div class="actions"><button type="button" data-geste="remarque">Envoyer la remarque</button></div></section>`;
+    zone.scrollTop = 0;
+    afficherTexte(f);
+  }
+  async function afficherTexte(f) {
+    const zone = () => (etatLiseuse.ouverte === f.id ? $("texte-integral") : null);
+    const repli = (raison) => {
+      const z = zone();
+      if (!z) return;
+      z.innerHTML = `<p class="meta">${esc(raison)}</p>${f.extrait ? `<p>${esc(f.extrait)}</p>` : ""}`;
+    };
+    if (!M.texteAffichable(etatLiseuse.modele.config, f)) return repli("Le texte intégral de cette source n'est pas affiché (droits de la presse) : extrait et lien seulement.");
+    if (!f.texteDisponible) {
+      const recente = f.collecteLe && Date.now() / 1000 - f.collecteLe < 900;
+      return repli(recente && f.lien ? "Texte en cours de lecture : il apparaîtra dans quelques minutes." : "Texte indisponible : la page n'a pas pu être lue.");
+    }
+    try {
+      const enregistrements = await lireEnregistrements(M.TABLES.textes, { Fiche: [f.id] });
+      const t = enregistrements[0] && enregistrements[0].fields;
+      const z = zone();
+      if (!z) return;
+      if (!t || !t.Texte) return repli("Texte indisponible.");
+      const origine = { Page: "lu sur la page de l'article", Flux: "fourni par le flux de la source", Lettre: "tiré de la lettre d'information", Agent: "collé par l'agent qui l'a signalé" }[t.Origine] || "";
+      z.innerHTML = (origine ? `<p class="meta">Texte ${esc(origine)}${t.Article_payant ? " · article payant" : ""}</p>` : "") +
+        String(t.Texte).split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+    } catch (erreur) {
+      console.error(erreur);
+      repli("Lecture du texte impossible (" + erreur.message + ").");
+    }
+  }
+
+  /* ---------- Qualification (référents et animateur) ---------- */
+  const cases = (nom, valeurs, choisies) => `<div class="cases">${valeurs.map(([v, libelle]) =>
+    `<label><input type="checkbox" name="${nom}" value="${esc(v)}"${choisies.map(String).includes(String(v)) ? " checked" : ""}>${esc(libelle)}</label>`).join("")}</div>`;
+  function qualificationHtml(f) {
+    const m = etatLiseuse.modele;
+    const V = M.VALEURS;
+    const axe = f.axe || f.axePressenti || "";
+    const lienFiche = (id, texte) => (m.parFiche.get(id) ? `<button type="button" class="lien" data-ouvrir="${id}">${esc(texte)}</button>` : esc(texte) + " (non visible)");
+    const tagsValides = m.tags.filter((g) => g.statut === "Validé").sort((a, b) => (b.axe === axe) - (a.axe === axe));
+    const champ = (id, libelle, html) => `<label class="champ" data-champ="${id}"><span>${libelle}</span>${html}<span class="erreur" data-erreur="${id}"></span></label>`;
+    const selection = (id, valeurs, valeur) => `<select id="q-${id}">${options(valeurs, valeur, "—")}</select>`;
+    return `<section class="qualification" id="qualification"><h3>Qualification</h3>
+      ${f.doublonDe ? `<p class="alerte">Doublon de ${lienFiche(f.doublonDe, "cette fiche")} : à rejeter avec le motif « Doublon ».</p>` : ""}
+      ${f.procheDe ? `<p class="alerte">Titre très proche de ${lienFiche(f.procheDe, "cette fiche")} : comparez avant de retenir.</p>` : ""}
+      ${f.remarques ? `<p class="alerte">Remarques des lecteurs : ${esc(f.remarques)}</p>` : ""}
+      <div class="grille">
+        ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}
+        ${champ("nature", "Nature", selection("nature", m.config.natures.map((n) => [n, n]), f.nature))}
+        ${champ("interet", "Intérêt", selection("interet", V.interets.map((n) => [n, n]), f.interet))}
+        ${champ("droits", "Droits", selection("droits", V.droits.map((n) => [n, n]), f.droits))}
+        ${champ("diffusion", "Diffusion", selection("diffusion", V.diffusions.map((n) => [n, n]), f.diffusion))}
+      </div>
+      <fieldset class="champ" data-champ="publics"><legend>Publics</legend>${cases("publics", m.config.publics.map((p) => [p, p]), f.publics)}<span class="erreur" data-erreur="publics"></span></fieldset>
+      <fieldset class="champ" data-champ="usages"><legend>Usages</legend>${cases("usages", V.usages.map((u) => [u, u]), f.usages.length ? f.usages : f.usagesPressentis)}<span class="erreur" data-erreur="usages"></span></fieldset>
+      <fieldset class="champ"><legend>Tags</legend>${cases("tags", tagsValides.map((g) => [g.id, g.libelle]), f.tags)}
+        <div class="actions"><input id="q-nouveau-tag" placeholder="Proposer un tag" aria-label="Proposer un tag"><button type="button" class="secondaire" data-geste="proposer-tag">Proposer</button></div></fieldset>
+      ${champ("resume", "Résumé", `<textarea id="q-resume" rows="3">${esc(f.resume || "")}</textarea>`)}
+      ${champ("commentaire", "Commentaire d'analyste (le « et alors ? » pour nos publics)", `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
+      <div class="actions">
+        <button type="button" class="principal" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : "Retenir"}</button>
+        <span class="espace"></span>
+        <select id="q-motif" aria-label="Motif du rejet">${options(V.motifsRejet.map((v) => [v, v]), f.doublonDe ? "Doublon" : "", "Motif du rejet…")}</select>
+        <button type="button" data-geste="rejeter">Rejeter</button>
+      </div></section>`;
+  }
+  function lireQualification() {
+    const valeur = (id) => ($("q-" + id) ? $("q-" + id).value : "");
+    const coches = (nom) => [...document.querySelectorAll(`#qualification input[name="${nom}"]:checked`)].map((c) => c.value);
+    return { axe: valeur("axe"), nature: valeur("nature"), interet: valeur("interet"), droits: valeur("droits"), diffusion: valeur("diffusion"),
+      publics: coches("publics"), usages: coches("usages"), tags: coches("tags"), resume: valeur("resume"), commentaire: valeur("commentaire") };
+  }
+  function montrerErreurs(conteneur, erreurs) {
+    conteneur.querySelectorAll("[data-erreur]").forEach((e) => (e.textContent = erreurs[e.dataset.erreur] || ""));
+    conteneur.querySelectorAll("[data-champ]").forEach((c) => c.classList.toggle("invalide", !!erreurs[c.dataset.champ]));
+    const premier = conteneur.querySelector(".invalide input, .invalide select, .invalide textarea");
+    if (premier) premier.focus();
+    return Object.keys(erreurs).length === 0;
+  }
+  async function retenir(f) {
+    const q = lireQualification();
+    if (!montrerErreurs($("qualification"), M.controlerQualification(q))) return message("Il manque des informations pour retenir la fiche.", true);
+    const nouveau = f.statut !== S.retenu;
+    const r = await ecrire([M.actionQualification(f.id, q, nouveau)],
+      nouveau ? (etatLiseuse.onglet === "qualifier" ? "Fiche retenue : elle quitte la file « À qualifier »." : "Fiche retenue.") : "Qualification enregistrée.");
+    if (r) etatLiseuse.saisie = false;
+  }
+  async function rejeter(f) {
+    const motif = $("q-motif").value;
+    if (!motif) { $("q-motif").focus(); return message("Choisissez le motif du rejet.", true); }
+    const r = await ecrire([M.actionRejet(f.id, motif)], `Fiche rejetée (${motif}) : elle n'apparaît plus dans le fil.`);
+    if (r) fermer();
+  }
+
+  /* ---------- Gestes sur la fiche ouverte ---------- */
+  async function geste(nom, f, bouton) {
+    switch (nom) {
+      case "fermer": return fermer();
+      case "favori": return ecrire([M.actionLecture(f, { favori: !(f.lecture && f.lecture.favori) })], f.lecture && f.lecture.favori ? "Retirée des favoris." : "Ajoutée aux favoris.");
+      case "proposer": return ecrire([M.actionLecture(f, { propose: !(f.lecture && f.lecture.propose) })], f.lecture && f.lecture.propose ? "Proposition retirée." : "Proposée à l'animateur pour la newsletter.");
+      case "note": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { note: $("note").value.trim() })], "Note enregistrée : vous seul la voyez.");
+      case "remarque": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { remarque: $("remarque").value.trim() })], "Remarque transmise au référent, sans votre nom.");
+      case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Relance demandée : le texte sera relu dans quelques minutes.");
+      case "retenir": return retenir(f);
+      case "rejeter": return rejeter(f);
+      case "proposer-tag": {
+        const libelle = $("q-nouveau-tag").value.trim();
+        if (!libelle) return $("q-nouveau-tag").focus();
+        return ecrire([["AddRecord", M.TABLES.tags, null, { Libelle: libelle, Axe: Number($("q-axe").value) || 0, Statut: "Proposé" }]],
+          `Tag « ${libelle} » proposé : l'animateur le validera.`);
+      }
+    }
+  }
+
+  /* ---------- Signaler une lecture ---------- */
+  function ouvrirSignalement() {
+    const m = etatLiseuse.modele;
+    const max = m.config.signalement.pourquoi_max;
+    $("formulaire-signaler").innerHTML = `<h2 id="titre-signaler">Signaler une lecture</h2>
+      <label class="champ" data-champ="lien"><span>Lien de l'article</span><input id="s-lien" type="url" inputmode="url" placeholder="https://…" required><span class="erreur" data-erreur="lien"></span></label>
+      <label class="champ" data-champ="pourquoi"><span>Pourquoi cette lecture ? (${max} caractères au plus)</span><input id="s-pourquoi" maxlength="${max + 50}" required><span class="erreur" data-erreur="pourquoi"></span></label>
+      <fieldset class="champ"><legend>Usages pressentis</legend>${cases("s-usages", M.VALEURS.usages.map((u) => [u, u]), [])}</fieldset>
+      <label class="champ"><span>Axe pressenti</span><select id="s-axe">${options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), "", "Je ne sais pas")}</select></label>
+      <label class="champ"><span>Extrait ou texte collé (article payant, page imprimée)</span><textarea id="s-extrait" rows="4"></textarea></label>
+      <div id="s-resultat" aria-live="polite"></div>
+      <div class="boutons"><button type="button" class="secondaire" data-geste="annuler">Annuler</button><button type="submit" class="principal" id="s-envoyer">Signaler</button></div>`;
+    $("dialogue-signaler").showModal();
+    $("s-lien").focus();
+  }
+  async function envoyerSignalement(evenement) {
+    evenement.preventDefault();
+    const m = etatLiseuse.modele;
+    const formulaire = $("formulaire-signaler");
+    const saisie = { lien: $("s-lien").value, pourquoi: $("s-pourquoi").value, axePressenti: $("s-axe").value, extrait: $("s-extrait").value,
+      usagesPressentis: [...formulaire.querySelectorAll('input[name="s-usages"]:checked')].map((c) => c.value) };
+    if (!montrerErreurs(formulaire, M.controlerSignalement(saisie, m.config))) return;
+    $("s-envoyer").disabled = true;
+    const normalise = M.normaliserLien(saisie.lien, m.config.dedoublonnage.parametres_suivi);
+    let connu = null;
+    const locale = m.fiches.find((f) => f.lienNormalise === normalise);
+    if (locale) connu = { fiche: locale.id, statut: locale.statut, date: locale.collecteLe };
+    else {
+      try {
+        const vu = (await lireEnregistrements(M.TABLES.liens, { Lien: [normalise] }))[0];
+        if (vu && vu.fields.Fiche) connu = { fiche: vu.fields.Fiche, statut: vu.fields.Statut_fiche, date: vu.fields.Fiche_creee_le };
+      } catch (erreur) {
+        console.warn("Vérification dans Liens_vus impossible, n8n repérera un éventuel doublon", erreur);
+      }
+    }
+    if (connu) return montrerDejaConnu(connu, saisie);
+    const r = await ecrire([M.actionSignalement(saisie)], "Merci, la fiche est créée ; le texte sera lu dans quelques minutes.");
+    if (r) {
+      $("dialogue-signaler").close();
+      if (r.retValues && r.retValues[0]) etatLiseuse.ouverte = r.retValues[0];
+    } else $("s-envoyer").disabled = false;
+  }
+  function montrerDejaConnu(connu, saisie) {
+    const m = etatLiseuse.modele;
+    const statut = { [S.rejete]: "rejetée", [S.retenu]: "retenue", [S.aQualifier]: "à qualifier", [S.archive]: "archivée" }[connu.statut] || connu.statut || "inconnu";
+    const quand = connu.date ? dates.date(connu.date, { day: "numeric", month: "long", year: "numeric" }) : "";
+    $("s-resultat").innerHTML = `<p class="alerte"><strong>Déjà dans la veille</strong> : fiche ${esc(quand ? "du " + quand : "")}, statut ${esc(statut)}. Rien n'a été créé.</p>
+      <div class="actions">
+        <button type="button" data-geste="remarque-signalement">Ajouter mon « pourquoi » comme remarque au référent</button>
+        ${m.parFiche.get(connu.fiche) && connu.statut !== S.rejete ? `<button type="button" class="secondaire" data-ouvrir="${connu.fiche}">Ouvrir la fiche</button>` : ""}
+      </div>`;
+    $("s-envoyer").hidden = true;
+    $("s-resultat").dataset.fiche = connu.fiche;
+    $("s-resultat").dataset.pourquoi = saisie.pourquoi.trim();
+  }
+
+  /* ---------- Mes sujets ---------- */
+  function ouvrirSujets() {
+    const m = etatLiseuse.modele;
+    if (!m || !m.utilisateur) return;
+    $("formulaire-sujets").innerHTML = `<h2 id="titre-sujets">Mes sujets</h2>
+      <p class="meta">Les axes cochés remplissent l'onglet « Mes sujets ».</p>
+      ${cases("axes-suivis", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), m.utilisateur.axesSuivis)}
+      <div class="boutons"><button type="button" class="secondaire" data-geste="annuler">Annuler</button><button type="submit" class="principal">Enregistrer</button></div>`;
+    $("dialogue-sujets").showModal();
+  }
+  async function enregistrerSujets(evenement) {
+    evenement.preventDefault();
+    const m = etatLiseuse.modele;
+    const axes = [...$("formulaire-sujets").querySelectorAll('input[name="axes-suivis"]:checked')].map((c) => c.value);
+    const r = await ecrire([M.actionSujets(m.utilisateur.agent, axes)], "Vos sujets sont enregistrés.");
+    if (r) {
+      $("dialogue-sujets").close();
+      etatLiseuse.onglet = "sujets";
+      memoriser();
+    }
+  }
+
+  /* ---------- Branchements ---------- */
+  function brancher() {
+    $("version").textContent = "v" + VERSION;
+    $("bouton-signaler").addEventListener("click", ouvrirSignalement);
+    $("bouton-sujets").addEventListener("click", ouvrirSujets);
+    $("bouton-filtres").addEventListener("click", (e) => {
+      const ouverts = document.querySelector(".barre").classList.toggle("filtres-ouverts");
+      e.currentTarget.setAttribute("aria-expanded", String(ouverts));
+    });
+    let minuteurRecherche = null;
+    $("recherche").addEventListener("input", (e) => {
+      clearTimeout(minuteurRecherche);
+      minuteurRecherche = setTimeout(() => { etatLiseuse.filtres.recherche = e.target.value; rendreFil(true); }, 250);
+    });
+    $("filtres").addEventListener("change", (e) => {
+      const cle = e.target.dataset.filtre;
+      if (!cle) return;
+      etatLiseuse.filtres[cle] = e.target.value;
+      memoriser();
+      rendreFil(true);
+    });
+    $("onglets").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-onglet]");
+      if (!b) return;
+      etatLiseuse.onglet = b.dataset.onglet;
+      memoriser();
+      rendreOnglets();
+      rendreFil(true);
+    });
+    const ouvrirDepuis = (e) => {
+      const c = e.target.closest("[data-fiche]");
+      if (c) ouvrir(Number(c.dataset.fiche));
+    };
+    $("cartes").addEventListener("click", (e) => {
+      const g = e.target.closest("[data-geste]");
+      if (g && g.dataset.geste === "sujets") return ouvrirSujets();
+      if (g && g.dataset.geste === "effacer-filtres") {
+        Object.assign(etatLiseuse.filtres, { recherche: "", statut: "", axe: "", nature: "", tag: "", public: "", typeSource: "" });
+        $("recherche").value = "";
+        rendreFiltres();
+        return rendreFil(true);
+      }
+      ouvrirDepuis(e);
+    });
+    $("cartes").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ouvrirDepuis(e); } });
+    $("detail").addEventListener("click", (e) => {
+      const o = e.target.closest("[data-ouvrir]");
+      if (o) return ouvrir(Number(o.dataset.ouvrir));
+      const g = e.target.closest("[data-geste]");
+      const f = etatLiseuse.modele && etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte);
+      if (g && f) geste(g.dataset.geste, f, g);
+    });
+    $("detail").addEventListener("input", () => (etatLiseuse.saisie = true));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detail").hidden && !document.querySelector("dialog[open]")) fermer(); });
+    $("formulaire-signaler").addEventListener("submit", envoyerSignalement);
+    $("formulaire-signaler").addEventListener("click", async (e) => {
+      const o = e.target.closest("[data-ouvrir]");
+      if (o) { $("dialogue-signaler").close(); return ouvrir(Number(o.dataset.ouvrir)); }
+      const g = e.target.closest("[data-geste]");
+      if (!g) return;
+      if (g.dataset.geste === "annuler") return $("dialogue-signaler").close();
+      if (g.dataset.geste === "remarque-signalement") {
+        const res = $("s-resultat");
+        const id = Number(res.dataset.fiche);
+        const f = etatLiseuse.modele.parFiche.get(id) || { id, lecture: null };
+        const r = await ecrire([M.actionLecture(f, { remarque: res.dataset.pourquoi })], "Votre « pourquoi » est transmis au référent.");
+        if (r) $("dialogue-signaler").close();
+      }
+    });
+    $("formulaire-sujets").addEventListener("submit", enregistrerSujets);
+    $("formulaire-sujets").addEventListener("click", (e) => { if (e.target.closest('[data-geste="annuler"]')) $("dialogue-sujets").close(); });
+    $("fil").addEventListener("scroll", remplirSiVisible, { passive: true });
+  }
+
+  brancher();
+  grist.ready({ requiredAccess: "full" });
+  grist.onRecords(() => planifierRechargement()); // Grist prévient à chaque changement de Fiches_veille
+  planifierRechargement(0);
+})();

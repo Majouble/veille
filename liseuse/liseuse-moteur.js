@@ -1,0 +1,259 @@
+/* =====================================================================
+   Veille — moteur de la liseuse : règles, sans affichage ni accès au document
+   ---------------------------------------------------------------------
+   Tout ce qui se calcule sans toucher à la page : lecture des tables Grist en fiches, droits de la personne
+   connectée, filtres et recherche, contrôles avant écriture, actions Grist à envoyer. Testé seul (tests/moteur.test.js).
+
+   Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
+     lireConfig, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification,
+     actionSignalement, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance.
+   Utilise : rien (fonctions pures).
+   ===================================================================== */
+(function (racine) {
+  "use strict";
+
+  /* ---------- Noms du modèle v0.4.1 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
+  const TABLES = {
+    fiches: "Fiches_veille", lectures: "Lectures", utilisateurs: "Utilisateurs", agents: "Agents", axes: "Axes",
+    tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus",
+  };
+  const COLONNES = {
+    fiche: {
+      titre: "Titre", lien: "Lien", lienNormalise: "Lien_normalise", source: "Source", typeMedia: "Type_media",
+      datePublication: "Date_publication", collecteLe: "Collecte_le", voie: "Voie_entree", extrait: "Extrait",
+      pourquoi: "Pourquoi", usagesPressentis: "Usages_pressentis", axePressenti: "Axe_pressenti", signalePar: "Signale_par",
+      signaleParEmail: "Signale_par_email", texteDisponible: "Texte_disponible", origineTexte: "Origine_texte",
+      doublonDe: "Doublon_de", procheDe: "Proche_de", resume: "Resume", axe: "Axe", nature: "Nature", tags: "Tags",
+      publics: "Publics", interet: "Interet", usages: "Usages", statut: "Statut", motifRejet: "Motif_rejet",
+      commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
+      remarques: "Remarques", aTraiter: "A_traiter",
+    },
+    lecture: { fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter", remarque: "Remarque" },
+    utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
+    axe: { nom: "Nom", actif: "Actif", ordre: "Ordre" },
+    tag: { libelle: "Libelle", axe: "Axe", statut: "Statut" },
+    source: { nom: "Nom", typeSource: "Type_source", licence: "Licence", couvertCfc: "Couvert_CFC", payante: "Payante" },
+  };
+  /* ---------- Listes fermées (les autres sont dans Config) ---------- */
+  const VALEURS = {
+    statuts: { aQualifier: "À qualifier", retenu: "Retenu", rejete: "Rejeté", archive: "Archivé" },
+    usages: ["Newsletter", "Formation", "Proposé au fonds"],
+    interets: ["1 Faible", "2 Moyen", "3 Fort"],
+    droits: ["Licence ouverte", "Citation courte seulement", "Droits réservés", "À vérifier"],
+    diffusions: ["Public", "Interne sous-direction", "Interne bureau"],
+    motifsRejet: ["Doublon", "Hors périmètre", "Peu fiable", "Sans intérêt"],
+    periodes: [{ jours: 7, libelle: "7 derniers jours" }, { jours: 30, libelle: "30 derniers jours" },
+      { jours: 90, libelle: "3 derniers mois" }, { jours: 365, libelle: "12 derniers mois" }, { jours: 0, libelle: "Toute la période" }],
+  };
+  const DEFAUTS = {
+    publics: [], natures: ["Réglementaire et normatif", "Opérationnel", "Stratégique et analyse"], texte_integral: "toutes",
+    liseuse: { lot_cartes: 30, periode_jours: 30 }, signalement: { pourquoi_max: 280, extrait_en_contenu: 2000 },
+    dedoublonnage: { parametres_suivi: ["utm_", "xtor", "at_", "fbclid", "gclid"] },
+  };
+
+  /* ---------- Lecture des tables (format colonnes de fetchTable) ---------- */
+  // { id: [1, 2], Titre: ["a", "b"] } → [{ id: 1, Titre: "a" }, { id: 2, Titre: "b" }]
+  function lignes(table) {
+    if (!table || !Array.isArray(table.id)) return [];
+    const colonnes = Object.keys(table);
+    return table.id.map((_, i) => Object.fromEntries(colonnes.map((c) => [c, table[c][i]])));
+  }
+  // Liste Grist ["L", a, b] → [a, b] ; toute autre valeur → []
+  const liste = (v) => (Array.isArray(v) && v[0] === "L" ? v.slice(1) : []);
+  const versListe = (tableau) => ["L", ...tableau];
+  const ref = (v) => (typeof v === "number" && v > 0 ? v : 0);
+
+  const normaliserTexte = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+
+  // Même règle que n8n et que la formule Grist (spécifications, « Jeux de test »)
+  function normaliserLien(brut, suivi) {
+    let u;
+    try { u = new URL(String(brut ?? "").trim()); } catch (_) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const hote = u.hostname.toLowerCase().replace(/^www\./, "");
+    const params = [...u.searchParams.entries()].filter(([nom]) => {
+      const n = nom.toLowerCase();
+      return !suivi.some((s) => (s.endsWith("_") ? n.startsWith(s) : n === s));
+    });
+    const chemin = u.pathname.replace(/\/+$/, "");
+    const requete = params.length ? "?" + new URLSearchParams(params).toString() : "";
+    return "https://" + hote + (u.port ? ":" + u.port : "") + chemin + requete;
+  }
+
+  // Clés veille.* de Config ; une valeur absente ou illisible prend la valeur par défaut
+  function lireConfig(tableConfig) {
+    const res = JSON.parse(JSON.stringify(DEFAUTS));
+    for (const l of lignes(tableConfig)) {
+      const cle = String(l.Cle || "");
+      if (!cle.startsWith("veille.")) continue;
+      const nom = cle.slice(7);
+      if (!(nom in res)) continue;
+      try {
+        const v = JSON.parse(l.Valeur);
+        res[nom] = res[nom] && typeof res[nom] === "object" && !Array.isArray(res[nom]) && v && typeof v === "object" ? { ...res[nom], ...v } : v;
+      } catch (_) { /* valeur illisible : défaut */ }
+    }
+    return res;
+  }
+
+  /* ---------- Modèle : fiches, référentiels, lectures et personne connectée ---------- */
+  function preparer(t) {
+    const C = COLONNES;
+    const config = lireConfig(t.config);
+    const axes = lignes(t.axes).map((a) => ({ id: a.id, nom: a[C.axe.nom] || "", actif: a[C.axe.actif] !== false, ordre: a[C.axe.ordre] || 0 }))
+      .sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom, "fr"));
+    const parAxe = new Map(axes.map((a) => [a.id, a]));
+    const tags = lignes(t.tags).map((g) => ({ id: g.id, libelle: g[C.tag.libelle] || "", axe: ref(g[C.tag.axe]), statut: g[C.tag.statut] || "" }))
+      .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
+    const parTag = new Map(tags.map((g) => [g.id, g]));
+    const sources = new Map(lignes(t.sources).map((s) => [s.id, {
+      id: s.id, nom: s[C.source.nom] || "", typeSource: s[C.source.typeSource] || "", licence: s[C.source.licence] || "",
+      couvertCfc: !!s[C.source.couvertCfc], payante: !!s[C.source.payante],
+    }]));
+    const u = lignes(t.utilisateurs)[0] || null;
+    const utilisateur = u ? {
+      email: u[C.utilisateur.email] || "", agent: ref(u[C.utilisateur.agent]), role: u[C.utilisateur.role] || "",
+      bureau: u[C.utilisateur.bureau] || "", axesSuivis: liste(u[C.utilisateur.axesSuivis]), axesReferent: liste(u[C.utilisateur.axesReferent]),
+    } : null;
+    const lectures = new Map();
+    for (const l of lignes(t.lectures)) {
+      const fiche = ref(l[C.lecture.fiche]);
+      if (!fiche || lectures.has(fiche)) continue;
+      lectures.set(fiche, { id: l.id, lu: !!l[C.lecture.luLe], favori: !!l[C.lecture.favori], note: l[C.lecture.note] || "",
+        propose: !!l[C.lecture.propose], remarque: l[C.lecture.remarque] || "" });
+    }
+    const F = C.fiche;
+    const fiches = lignes(t.fiches).map((f) => {
+      const tagsFiche = liste(f[F.tags]).map((id) => parTag.get(id)).filter(Boolean);
+      const source = sources.get(ref(f[F.source])) || null;
+      const fiche = {
+        id: f.id, titre: f[F.titre] || "Sans titre", lien: f[F.lien] || "", lienNormalise: f[F.lienNormalise] || "",
+        source, typeMedia: f[F.typeMedia] || "", datePublication: f[F.datePublication] || null, collecteLe: f[F.collecteLe] || null,
+        voie: f[F.voie] || "", extrait: f[F.extrait] || "", pourquoi: f[F.pourquoi] || "", usagesPressentis: liste(f[F.usagesPressentis]),
+        axePressenti: ref(f[F.axePressenti]), signaleParEmail: f[F.signaleParEmail] || "", texteDisponible: !!f[F.texteDisponible],
+        origineTexte: f[F.origineTexte] || "", doublonDe: ref(f[F.doublonDe]), procheDe: ref(f[F.procheDe]), resume: f[F.resume] || "",
+        axe: ref(f[F.axe]), nature: f[F.nature] || "", tags: tagsFiche.map((g) => g.id), libellesTags: tagsFiche.map((g) => g.libelle),
+        publics: liste(f[F.publics]), interet: f[F.interet] || "", usages: liste(f[F.usages]), statut: f[F.statut] || "",
+        motifRejet: f[F.motifRejet] || "", commentaire: f[F.commentaire] || "", droits: f[F.droits] || "", diffusion: f[F.diffusion] || "",
+        axeFile: ref(f[F.axeFile]) || ref(f[F.axe]) || ref(f[F.axePressenti]), remarques: f[F.remarques] || "", aTraiter: !!f[F.aTraiter],
+      };
+      fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
+      fiche.lecture = lectures.get(fiche.id) || null;
+      fiche.dateTri = fiche.collecteLe || fiche.datePublication || 0;
+      fiche.recherche = normaliserTexte([fiche.titre, fiche.extrait, fiche.resume, fiche.commentaire, fiche.libellesTags.join(" "), source ? source.nom : ""].join(" "));
+      return fiche;
+    });
+    return { config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
+  }
+
+  /* ---------- Droits (affichage seulement : les règles d'accès de Grist font foi) ---------- */
+  function droits(utilisateur, fiche) {
+    const role = utilisateur ? utilisateur.role : "";
+    const animateur = role === "Animateur";
+    const referent = !!(utilisateur && fiche && utilisateur.axesReferent.includes(fiche.axeFile));
+    const qualifiable = !!fiche && [VALEURS.statuts.aQualifier, VALEURS.statuts.retenu].includes(fiche.statut);
+    return {
+      lire: !!utilisateur,
+      signaler: !!utilisateur && (animateur || role === "Contributeur"),
+      fileAQualifier: !!utilisateur && (animateur || utilisateur.axesReferent.length > 0),
+      qualifier: qualifiable && (animateur || referent),
+      relancer: !!fiche && !!fiche.lien && (animateur || referent ||
+        (fiche.statut === VALEURS.statuts.aQualifier && !!utilisateur && fiche.signaleParEmail === utilisateur.email)),
+    };
+  }
+
+  /* ---------- Fil : onglet, filtres, recherche, tri ---------- */
+  function fichesAffichees(modele, etat, maintenant) {
+    const S = VALEURS.statuts;
+    const u = modele.utilisateur;
+    const now = maintenant || Math.floor(Date.now() / 1000);
+    let res = modele.fiches.filter((f) => f.statut !== S.rejete); // RG-18 : jamais les fiches rejetées
+    if (etat.onglet === "sujets") res = res.filter((f) => u && u.axesSuivis.includes(f.axeFile));
+    else if (etat.onglet === "favoris") res = res.filter((f) => f.lecture && f.lecture.favori);
+    else if (etat.onglet === "qualifier") res = res.filter((f) => f.statut === S.aQualifier && droits(u, f).qualifier);
+    if (etat.statut === "qualifiees") res = res.filter((f) => f.statut === S.retenu || f.statut === S.archive);
+    else if (etat.statut === "aqualifier") res = res.filter((f) => f.statut === S.aQualifier);
+    if (etat.axe) res = res.filter((f) => f.axeFile === Number(etat.axe));
+    if (etat.nature) res = res.filter((f) => f.nature === etat.nature);
+    if (etat.tag) res = res.filter((f) => f.tags.includes(Number(etat.tag)));
+    if (etat.public) res = res.filter((f) => f.publics.includes(etat.public));
+    if (etat.typeSource) res = res.filter((f) => f.source && f.source.typeSource === etat.typeSource);
+    if (Number(etat.periode) > 0) res = res.filter((f) => f.dateTri >= now - Number(etat.periode) * 86400);
+    const mots = normaliserTexte(etat.recherche).split(" ").filter(Boolean);
+    if (mots.length) res = res.filter((f) => mots.every((m) => f.recherche.includes(m)));
+    const sens = etat.onglet === "qualifier" ? 1 : -1; // file : les plus anciennes d'abord
+    return res.sort((a, b) => sens * (a.dateTri - b.dateTri) || sens * (a.id - b.id));
+  }
+
+  // RG-19 : le texte intégral s'affiche selon veille.texte_integral
+  function texteAffichable(config, fiche) {
+    const s = fiche.source;
+    if (config.texte_integral === "cfc") return !!(s && s.couvertCfc);
+    if (config.texte_integral === "licence_ouverte") return !!(s && s.licence === "Licence ouverte");
+    return true;
+  }
+
+  /* ---------- Contrôles avant écriture ---------- */
+  function controlerSignalement(saisie, config) {
+    const erreurs = {};
+    const max = config.signalement.pourquoi_max;
+    if (!normaliserLien(saisie.lien, config.dedoublonnage.parametres_suivi)) erreurs.lien = "Le lien doit commencer par http:// ou https://";
+    if (!String(saisie.pourquoi || "").trim()) erreurs.pourquoi = "Dites en une ligne ce qui vous a intéressé";
+    else if (saisie.pourquoi.length > max) erreurs.pourquoi = `${max} caractères au plus (${saisie.pourquoi.length} saisis)`;
+    return erreurs;
+  }
+  // RG-05 : ce qu'exige « Retenir »
+  function controlerQualification(q) {
+    const e = {};
+    if (!String(q.resume || "").trim()) e.resume = "Le résumé est obligatoire";
+    if (!q.axe) e.axe = "Choisissez un axe";
+    if (!q.nature) e.nature = "Choisissez une nature";
+    if (!q.publics || !q.publics.length) e.publics = "Cochez au moins un public";
+    if (!q.interet) e.interet = "Choisissez un intérêt";
+    if (!q.usages || !q.usages.length) e.usages = "Cochez au moins un usage";
+    if (!q.droits) e.droits = "Choisissez les droits";
+    if (!q.diffusion) e.diffusion = "Choisissez une diffusion";
+    if ((q.usages || []).includes("Newsletter") && !String(q.commentaire || "").trim()) e.commentaire = "Le commentaire d'analyste est obligatoire pour la newsletter";
+    return e;
+  }
+
+  /* ---------- Actions Grist ---------- */
+  const F = COLONNES.fiche;
+  function actionSignalement(saisie) {
+    let site = "";
+    try { site = new URL(saisie.lien).hostname.replace(/^www\./, ""); } catch (_) { /* contrôlé avant */ }
+    return ["AddRecord", TABLES.fiches, null, {
+      [F.titre]: `Sans titre (${site})`, [F.lien]: saisie.lien.trim(), [F.pourquoi]: saisie.pourquoi.trim(),
+      [F.usagesPressentis]: versListe(saisie.usagesPressentis || []), [F.axePressenti]: Number(saisie.axePressenti) || 0,
+      [F.extrait]: String(saisie.extrait || "").trim(), [F.voie]: "Formulaire", [F.statut]: VALEURS.statuts.aQualifier,
+    }];
+  }
+  function champsQualification(q) {
+    return {
+      [F.resume]: q.resume.trim(), [F.axe]: Number(q.axe) || 0, [F.nature]: q.nature, [F.tags]: versListe((q.tags || []).map(Number)),
+      [F.publics]: versListe(q.publics || []), [F.interet]: q.interet, [F.usages]: versListe(q.usages || []), [F.droits]: q.droits,
+      [F.diffusion]: q.diffusion, [F.commentaire]: String(q.commentaire || "").trim(),
+    };
+  }
+  // retenir : statut Retenu ; enregistrer : mêmes champs, statut inchangé (correction d'une fiche déjà retenue)
+  const actionQualification = (ficheId, q, retenir) =>
+    ["UpdateRecord", TABLES.fiches, ficheId, { ...champsQualification(q), ...(retenir ? { [F.statut]: VALEURS.statuts.retenu, [F.motifRejet]: "" } : {}) }];
+  const actionRejet = (ficheId, motif) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.statut]: VALEURS.statuts.rejete, [F.motifRejet]: motif }];
+  const actionRelance = (ficheId) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.aTraiter]: true }];
+  // lecture de l'agent : création à la première action, mise à jour ensuite ; Agent, Agent_email et Lu_le se remplissent seuls
+  function actionLecture(fiche, champs) {
+    const L = COLONNES.lecture;
+    const valeurs = {};
+    for (const [cle, v] of Object.entries(champs)) valeurs[L[cle]] = v;
+    return fiche.lecture ? ["UpdateRecord", TABLES.lectures, fiche.lecture.id, valeurs] : ["AddRecord", TABLES.lectures, null, { [L.fiche]: fiche.id, ...valeurs }];
+  }
+  const actionSujets = (agentId, axes) => ["UpdateRecord", TABLES.agents, agentId, { Axes_suivis: versListe(axes.map(Number)) }];
+
+  const api = {
+    COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, preparer, droits,
+    fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, actionSignalement, actionQualification,
+    actionRejet, actionLecture, actionSujets, actionRelance,
+  };
+  racine.LiseuseMoteur = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);

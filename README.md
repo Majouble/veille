@@ -1,0 +1,84 @@
+# Outil de veille du bureau
+
+Deux parties : la **liseuse**, widget personnalisé Grist (dossiers `liseuse/` et `commun/`), et les **workflows n8n** de
+collecte (dossier `n8n/`). Les spécifications fonctionnelles font foi :
+https://claude.ai/artifact/SR1kYvme4NQMNeHj8d3xXx (sections « Automatisations », « Installer W1 et W1a »,
+« Installer la liseuse », « Jeux de test »).
+
+Le dépôt ne contient jamais de données.
+
+## Liseuse
+
+Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, signaler une lecture,
+qualifier (référents et animateur), choisir ses sujets. Version **0.1.0-alpha.1 (16/12/2026)**, pour le modèle de données v0.4.1.
+
+### Contenu
+
+| Fichier | Rôle |
+| --- | --- |
+| `liseuse/index.html` | La page du widget |
+| `liseuse/liseuse-moteur.js` | Les règles, sans affichage : fiches, droits, filtres, contrôles (RG-05, RG-18, RG-19), actions Grist |
+| `liseuse/liseuse.js` | L'affichage et les gestes |
+| `liseuse/liseuse.css` | La mise en forme, thème clair ou sombre |
+| `commun/outils.js`, `commun/donnees.js`, `commun/theme.js` | Fichiers communs du socle v2 de PRISME, repris tels quels (version 2.63.0-alpha.7) |
+| `tests/` | Tests du moteur (Node) et de la page dans un navigateur, sur un faux Grist |
+
+### Installer
+
+1. **Héberger** : passer le dépôt en public, puis activer GitHub Pages depuis `main` (Settings › Pages). L'adresse du
+   widget est alors `https://majouble.github.io/veille/liseuse/`.
+2. **Dans Grist**, créer une page « Liseuse » avec un widget personnalisé :
+   - adresse : celle de l'étape 1 ;
+   - accès : **accès complet au document** ;
+   - données sélectionnées : **Fiches_veille**. Grist prévient alors la liseuse de chaque changement.
+3. **Vérifier le modèle** : tables et colonnes du modèle v0.4.1, dont `Fiches_veille.A_traiter` (bouton « Relancer »),
+   `Utilisateurs` (une ligne par agent, filtrée par la règle `rec.Email == user.Email`) et la colonne `Agents.Axes_suivis`
+   modifiable par l'agent lui-même.
+4. **Contrôler avec « Voir en tant que… »** un contributeur, un référent, un lecteur et l'animateur.
+
+### Ce que la liseuse lit et écrit
+
+- À l'ouverture et à chaque changement : `Fiches_veille`, `Lectures` (les siennes), `Utilisateurs` (sa ligne),
+  `Axes`, `Tags`, `Sources`, `Config`.
+- À l'ouverture d'une fiche : sa ligne de `Textes`, par l'API REST de Grist avec le jeton du widget (lecture seule,
+  jamais écrit dans la page).
+- Avant un signalement : `Liens_vus`, de la même façon, filtré sur le lien normalisé.
+- Écritures : `Lectures` (lu, favori, note, proposition, remarque), `Fiches_veille` (signalement, qualification,
+  relance), `Tags` (tag proposé), `Agents` (ses axes suivis). Les règles d'accès de Grist font foi : la liseuse ne fait
+  que masquer les gestes impossibles.
+
+### Écart avec le contrat du socle
+
+Les noms de tables et de colonnes ne passent pas par les « colonnes attendues » de `socle.js` : ce mécanisme est propre
+à PRISME. Ils sont réunis dans `TABLES` et `COLONNES`, en tête de `liseuse-moteur.js` : un renommage dans Grist se
+reporte là, et seulement là.
+
+### Tester (dans une session Claude, le poste étant verrouillé)
+
+```
+node tests/moteur.test.js      # règles : 26 vérifications
+node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 29 vérifications (Playwright)
+```
+
+### Reporté
+
+Propositions d'Albert dans le volet de qualification (P2), dépôt d'une photo ou d'un document (P3), comparaison côte à
+côte d'un doublon (un lien ouvre l'autre fiche).
+
+## Workflows n8n
+
+| Fichier | Rôle |
+| --- | --- |
+| `n8n/W1_Collecte.json` | W1 · Collecte : relève les sources dues, compare à Liens_vus, crée les fiches, traite signalements et relances |
+| `n8n/W1a_Lecture_des_articles.json` | W1a · Lecture des articles : robots.txt, page ou PDF, texte dans Textes, fiche complétée |
+| `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js` sont recopiés dans les nœuds qui en ont besoin) |
+| `n8n/construire.py` | Reconstruit les deux fichiers JSON à partir de `n8n/code/` |
+| `n8n/tests/` | Fonctions de lecture (31 vérifications) et simulation des nœuds Code sur un scénario complet (35) |
+
+Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
+renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les
+spécifications, section « Installer W1 et W1a ».
+
+Après une modification de `n8n/code/` : `python3 n8n/construire.py`, puis les tests. La reconstruction tire de nouveaux
+identifiants de nœuds et un nouveau chemin de webhook : réimporter les deux workflows et mettre à jour l'adresse du
+webhook dans Grist.

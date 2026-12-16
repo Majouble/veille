@@ -1,0 +1,192 @@
+import json, uuid, pathlib
+R = pathlib.Path(__file__).resolve().parent
+C = R / 'code'
+MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction']}
+
+def code(fichier, modules=(), chaque=False):
+    corps = (C / fichier).read_text()
+    entete = ''.join(MOD[m] + '\n' for m in modules)
+    p = {'jsCode': entete + corps}
+    if chaque: p['mode'] = 'runOnceForEachItem'
+    return p
+
+class W:
+    def __init__(self, nom):
+        self.nom, self.nodes, self.cx = nom, [], {}
+    def n(self, nom, typ, ver, params, pos, **opts):
+        nd = {'parameters': params, 'id': str(uuid.uuid4()), 'name': nom, 'type': typ, 'typeVersion': ver, 'position': pos}
+        nd.update(opts)
+        self.nodes.append(nd)
+        return nom
+    def lie(self, a, b, sortie=0):
+        outs = self.cx.setdefault(a, {'main': []})['main']
+        while len(outs) <= sortie: outs.append([])
+        outs[sortie].append({'node': b, 'type': 'main', 'index': 0})
+    def json(self, settings):
+        return {'name': self.nom, 'nodes': self.nodes, 'connections': self.cx, 'active': False, 'settings': settings,
+                'pinData': {}, 'meta': {'templateCredsSetupCompleted': False}, 'tags': []}
+
+CRED = {'httpHeaderAuth': {'id': '', 'name': 'Grist veille'}}
+TOL = {'onError': 'continueRegularOutput', 'alwaysOutputData': True}
+
+def grist(methode, chemin, base, corps=None, requete=None, retry=False):
+    p = {'method': methode, 'url': '={{ ' + base + '.grist }}/api/docs/{{ ' + base + '.doc }}' + chemin,
+         'authentication': 'genericCredentialType', 'genericAuthType': 'httpHeaderAuth', 'options': {'timeout': 30000}}
+    if requete:
+        p['sendQuery'] = True
+        p['queryParameters'] = {'parameters': [{'name': k, 'value': v} for k, v in requete]}
+    if corps:
+        p['sendBody'] = True; p['contentType'] = 'json'; p['specifyBody'] = 'json'; p['jsonBody'] = corps
+    extra = dict(TOL, credentials=CRED)
+    if retry: extra.update(retryOnFail=True, maxTries=3, waitBetweenTries=3000)
+    return p, extra
+
+def site(url, agent, fichier=False, delai=20000):
+    fmt = {'fullResponse': True, 'responseFormat': 'file' if fichier else 'text'}
+    if fichier: fmt['outputPropertyName'] = 'data'
+    return {'method': 'GET', 'url': url, 'sendHeaders': True,
+            'headerParameters': {'parameters': [{'name': 'User-Agent', 'value': agent},
+                                                {'name': 'Accept', 'value': 'text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,application/pdf;q=0.9,*/*;q=0.8'}]},
+            'options': {'timeout': delai, 'response': {'response': fmt}}}
+
+def si(expr, op):
+    ops = {'vrai': {'type': 'boolean', 'operation': 'true', 'singleValue': True},
+           'nonvide': {'type': 'string', 'operation': 'notEmpty', 'singleValue': True},
+           'positif': {'type': 'number', 'operation': 'gt'}}
+    c = {'id': str(uuid.uuid4()), 'leftValue': expr, 'operator': ops[op]}
+    c['rightValue'] = 0 if op == 'positif' else ''
+    return {'conditions': {'options': {'caseSensitive': True, 'leftValue': '', 'typeValidation': 'loose'},
+                           'conditions': [c], 'combinator': 'and'}, 'options': {}}
+
+def appel(nom_wf):
+    return {'workflowId': {'__rl': True, 'value': '', 'mode': 'list', 'cachedResultName': nom_wf},
+            'workflowInputs': {'mappingMode': 'defineBelow', 'value': {}, 'matchingColumns': [], 'schema': [],
+                               'attemptToConvertTypes': False, 'convertFieldsToString': True},
+            'mode': 'once', 'options': {'waitForSubWorkflow': True}}
+
+IFV, CODEV, HTTPV = 2, 2, 4.2
+
+# ======================= W1a · Lecture des articles =======================
+a = W('W1a · Lecture des articles')
+RA = "$('Fiches à lire').first().json.reglages"
+a.n("Appel depuis W1", 'n8n-nodes-base.executeWorkflowTrigger', 1.1, {'inputSource': 'passthrough'}, [0, 300])
+a.n("Fiches à lire", 'n8n-nodes-base.code', CODEV, code('w1a/fiches_a_lire.js', ['outils']), [220, 300])
+a.n("Une fiche à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [440, 300])
+a.n("Bilan", 'n8n-nodes-base.code', CODEV, code('w1a/bilan.js'), [660, 100])
+a.n("Lire robots.txt", 'n8n-nodes-base.httpRequest', HTTPV, site('={{ $json.fiche.robots }}', '={{ $json.reglages.agent_http }}', delai=8000), [660, 400], **TOL)
+a.n("Robots", 'n8n-nodes-base.code', CODEV, code('w1a/robots.js', ['outils', 'lecture', 'extraction'], True), [880, 400])
+a.n("Lecture autorisée ?", 'n8n-nodes-base.if', IFV, si('={{ $json.autorise }}', 'vrai'), [1100, 400])
+a.n("Pause", 'n8n-nodes-base.wait', 1.1, {'amount': '={{ $json.pause }}', 'unit': 'seconds'}, [1320, 300], webhookId=str(uuid.uuid4()))
+a.n("Lire l'article", 'n8n-nodes-base.httpRequest', HTTPV,
+    site("={{ $('Une fiche à la fois').item.json.fiche.lien }}", "={{ $('Une fiche à la fois').item.json.reglages.agent_http }}", fichier=True, delai=30000), [1540, 300], **TOL)
+a.n("Type de document", 'n8n-nodes-base.code', CODEV, code('w1a/type_document.js', ['outils'], True), [1760, 300])
+a.n("PDF ?", 'n8n-nodes-base.if', IFV, si("={{ $json.type === 'pdf' }}", 'vrai'), [1980, 300])
+a.n("Page web ?", 'n8n-nodes-base.if', IFV, si("={{ $json.type === 'html' }}", 'vrai'), [2200, 400])
+a.n("Lire le PDF", 'n8n-nodes-base.extractFromFile', 1, {'operation': 'pdf', 'binaryPropertyName': 'data',
+    'options': {'maxPages': "={{ $('Une fiche à la fois').item.json.config.extraction.pages_pdf }}"}}, [2420, 200], **TOL)
+a.n("Lire la page", 'n8n-nodes-base.extractFromFile', 1, {'operation': 'text', 'binaryPropertyName': 'data', 'destinationKey': 'html', 'options': {}}, [2420, 380], **TOL)
+a.n("Extraire", 'n8n-nodes-base.code', CODEV, code('w1a/extraire.js', ['outils', 'lecture', 'extraction'], True), [2640, 500])
+a.n("Texte à ranger ?", 'n8n-nodes-base.if', IFV, si('={{ $json.texte }}', 'nonvide'), [2860, 500])
+p, x = grist('PUT', '/tables/Textes/records', RA, corps="={{ JSON.stringify({ records: [{ require: { Fiche: $('Une fiche à la fois').item.json.fiche.fiche_id }, fields: { Texte: $json.texte, Origine: $json.origine, Lu_le: $json.lu_le, Article_payant: $json.payant } }] }) }}")
+a.n("Ranger le texte", 'n8n-nodes-base.httpRequest', HTTPV, p, [3080, 420], **x)
+p, x = grist('GET', '/tables/Liens_vus/records', RA, requete=[('filter', "={{ $('Extraire').item.json.filtre_canonique }}")], retry=True)
+a.n("Chercher le lien canonique", 'n8n-nodes-base.httpRequest', HTTPV, p, [3300, 500], **x)
+a.n("Compléter la fiche", 'n8n-nodes-base.code', CODEV, code('w1a/completer_fiche.js', ['outils'], True), [3520, 500])
+p, x = grist('POST', '/apply', RA, corps='={{ JSON.stringify($json.actions) }}')
+a.n("Mettre à jour la fiche", 'n8n-nodes-base.httpRequest', HTTPV, p, [3740, 500], **x)
+a.n("Fiche traitée", 'n8n-nodes-base.code', CODEV, code('w1a/fiche_traitee.js', ['outils'], True), [3960, 500])
+for s, d, o in [("Appel depuis W1", "Fiches à lire", 0), ("Fiches à lire", "Une fiche à la fois", 0),
+                ("Une fiche à la fois", "Bilan", 0), ("Une fiche à la fois", "Lire robots.txt", 1),
+                ("Lire robots.txt", "Robots", 0), ("Robots", "Lecture autorisée ?", 0),
+                ("Lecture autorisée ?", "Pause", 0), ("Lecture autorisée ?", "Extraire", 1),
+                ("Pause", "Lire l'article", 0), ("Lire l'article", "Type de document", 0), ("Type de document", "PDF ?", 0),
+                ("PDF ?", "Lire le PDF", 0), ("PDF ?", "Page web ?", 1), ("Page web ?", "Lire la page", 0), ("Page web ?", "Extraire", 1),
+                ("Lire le PDF", "Extraire", 0), ("Lire la page", "Extraire", 0), ("Extraire", "Texte à ranger ?", 0),
+                ("Texte à ranger ?", "Ranger le texte", 0), ("Texte à ranger ?", "Chercher le lien canonique", 1),
+                ("Ranger le texte", "Chercher le lien canonique", 0), ("Chercher le lien canonique", "Compléter la fiche", 0),
+                ("Compléter la fiche", "Mettre à jour la fiche", 0), ("Mettre à jour la fiche", "Fiche traitée", 0),
+                ("Fiche traitée", "Une fiche à la fois", 0)]:
+    a.lie(s, d, o)
+
+# ======================= W1 · Collecte =======================
+w = W('W1 · Collecte')
+RW = "$('Réglages').first().json.reglages"
+w.n("Toutes les heures en journée", 'n8n-nodes-base.scheduleTrigger', 1.2,
+    {'rule': {'interval': [{'field': 'cronExpression', 'expression': '5 7-20 * * *'}]}}, [0, 300])
+w.n("Signalement ou relance (Grist)", 'n8n-nodes-base.webhook', 2,
+    {'httpMethod': 'POST', 'path': 'veille-signalement-' + uuid.uuid4().hex[:16], 'options': {}}, [0, 520], webhookId=str(uuid.uuid4()))
+w.n("Réglages", 'n8n-nodes-base.code', CODEV, code('w1/reglages.js'), [220, 400])
+p, x = grist('GET', '/tables/Config/records', RW, retry=True)
+w.n("Lire la configuration", 'n8n-nodes-base.httpRequest', HTTPV, p, [440, 400], **x)
+w.n("Configuration", 'n8n-nodes-base.code', CODEV, code('w1/configuration.js', ['outils']), [660, 400])
+w.n("Signalement ?", 'n8n-nodes-base.if', IFV, si('={{ !!$json.signalements }}', 'vrai'), [880, 400])
+# --- branche planifiée
+p, x = grist('GET', '/tables/Sources/records', RW, requete=[('filter', '{"Active":[true]}')], retry=True)
+w.n("Lire les sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [1100, 300], **x)
+p, x = grist('GET', '/tables/Fiches_veille/records', RW, requete=[('sort', '-Collecte_le'), ('limit', '300')], retry=True)
+w.n("Lire les fiches récentes", 'n8n-nodes-base.httpRequest', HTTPV, p, [1320, 300], **x)
+w.n("Contexte", 'n8n-nodes-base.code', CODEV, code('w1/contexte.js', ['outils']), [1540, 200])
+w.n("Une source à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [1760, 200])
+w.n("Fin des sources", 'n8n-nodes-base.noOp', 1, {}, [1980, 0])
+w.n("Relever la vitrine", 'n8n-nodes-base.httpRequest', HTTPV, site('={{ $json.source.vitrine }}', '={{ $json.reglages.agent_http }}'), [1980, 200], **TOL)
+w.n("Plan d'index ?", 'n8n-nodes-base.code', CODEV, code('w1/plan_index.js', ['outils', 'lecture'], True), [2200, 200])
+w.n("Index de plans ?", 'n8n-nodes-base.if', IFV, si('={{ $json.sous_plan }}', 'nonvide'), [2420, 200])
+w.n("Relever le sous-plan", 'n8n-nodes-base.httpRequest', HTTPV, site('={{ $json.sous_plan }}', "={{ $('Une source à la fois').item.json.reglages.agent_http }}"), [2640, 100], **TOL)
+w.n("Lire la vitrine", 'n8n-nodes-base.code', CODEV, code('w1/lire_vitrine.js', ['outils', 'lecture'], True), [2860, 200])
+w.n("Préparer la recherche", 'n8n-nodes-base.code', CODEV, code('w1/preparer_recherche.js'), [3080, 200])
+p, x = grist('GET', '/tables/Liens_vus/records', RW, requete=[('filter', '={{ $json.filtre }}'), ('limit', '={{ $json.limite }}')], retry=True)
+w.n("Chercher dans Liens_vus", 'n8n-nodes-base.httpRequest', HTTPV, p, [3300, 200], **x)
+w.n("Trier", 'n8n-nodes-base.code', CODEV, code('w1/trier.js', ['outils', 'lecture', 'extraction']), [3520, 200])
+p, x = grist('POST', '/apply', RW, corps='={{ JSON.stringify($json.actions) }}')
+w.n("Créer liens, fiches et journal", 'n8n-nodes-base.httpRequest', HTTPV, p, [3740, 200], **x)
+w.n("Fiches créées", 'n8n-nodes-base.code', CODEV, code('w1/fiches_creees.js', ['outils']), [3960, 200])
+w.n("Rattacher ?", 'n8n-nodes-base.if', IFV, si('={{ $json.actions2.length }}', 'positif'), [4180, 200])
+p, x = grist('POST', '/apply', RW, corps='={{ JSON.stringify($json.actions2) }}')
+w.n("Rattacher les liens aux fiches", 'n8n-nodes-base.httpRequest', HTTPV, p, [4400, 100], **x)
+w.n("Préparer la lecture", 'n8n-nodes-base.code', CODEV, code('w1/preparer_lecture.js'), [4620, 200])
+w.n("Lire les articles ?", 'n8n-nodes-base.if', IFV, si('={{ $json.lire }}', 'vrai'), [4840, 200])
+w.n("Lire les articles (W1a)", 'n8n-nodes-base.executeWorkflow', 1.2, appel('W1a · Lecture des articles'), [5060, 100], alwaysOutputData=True, onError='continueRegularOutput')
+# --- secondes tentatives
+w.n("Relectures", 'n8n-nodes-base.code', CODEV, code('w1/relectures.js'), [1540, 480])
+w.n("Relire ?", 'n8n-nodes-base.if', IFV, si('={{ $json.lire }}', 'vrai'), [1760, 480])
+w.n("Relire les articles (W1a)", 'n8n-nodes-base.executeWorkflow', 1.2, appel('W1a · Lecture des articles'), [1980, 440], alwaysOutputData=True, onError='continueRegularOutput')
+# --- signalements et relances
+w.n("Signalements reçus", 'n8n-nodes-base.code', CODEV, code('w1/signalements_recus.js', ['outils']), [1100, 700])
+p, x = grist('GET', '/tables/Liens_vus/records', RW, requete=[('filter', '={{ $json.filtre }}')], retry=True)
+w.n("Chercher les signalements", 'n8n-nodes-base.httpRequest', HTTPV, p, [1320, 700], **x)
+w.n("Trier les signalements", 'n8n-nodes-base.code', CODEV, code('w1/trier_signalements.js'), [1540, 700])
+w.n("Écrire ?", 'n8n-nodes-base.if', IFV, si('={{ $json.actions.length }}', 'positif'), [1760, 700])
+p, x = grist('POST', '/apply', RW, corps='={{ JSON.stringify($json.actions) }}')
+w.n("Enregistrer les signalements", 'n8n-nodes-base.httpRequest', HTTPV, p, [1980, 640], **x)
+w.n("Préparer la lecture des signalements", 'n8n-nodes-base.code', CODEV, code('w1/preparer_lecture_signalements.js'), [2200, 700])
+w.n("Lire les signalements ?", 'n8n-nodes-base.if', IFV, si('={{ $json.lire }}', 'vrai'), [2420, 700])
+w.n("Lire les articles signalés (W1a)", 'n8n-nodes-base.executeWorkflow', 1.2, appel('W1a · Lecture des articles'), [2640, 660], alwaysOutputData=True, onError='continueRegularOutput')
+for s, d, o in [("Toutes les heures en journée", "Réglages", 0), ("Signalement ou relance (Grist)", "Réglages", 0),
+                ("Réglages", "Lire la configuration", 0), ("Lire la configuration", "Configuration", 0), ("Configuration", "Signalement ?", 0),
+                ("Signalement ?", "Signalements reçus", 0), ("Signalement ?", "Lire les sources", 1),
+                ("Lire les sources", "Lire les fiches récentes", 0),
+                ("Lire les fiches récentes", "Contexte", 0), ("Lire les fiches récentes", "Relectures", 0),
+                ("Contexte", "Une source à la fois", 0),
+                ("Une source à la fois", "Fin des sources", 0), ("Une source à la fois", "Relever la vitrine", 1),
+                ("Relever la vitrine", "Plan d'index ?", 0), ("Plan d'index ?", "Index de plans ?", 0),
+                ("Index de plans ?", "Relever le sous-plan", 0), ("Index de plans ?", "Lire la vitrine", 1),
+                ("Relever le sous-plan", "Lire la vitrine", 0), ("Lire la vitrine", "Préparer la recherche", 0),
+                ("Préparer la recherche", "Chercher dans Liens_vus", 0), ("Chercher dans Liens_vus", "Trier", 0),
+                ("Trier", "Créer liens, fiches et journal", 0), ("Créer liens, fiches et journal", "Fiches créées", 0),
+                ("Fiches créées", "Rattacher ?", 0), ("Rattacher ?", "Rattacher les liens aux fiches", 0), ("Rattacher ?", "Préparer la lecture", 1),
+                ("Rattacher les liens aux fiches", "Préparer la lecture", 0), ("Préparer la lecture", "Lire les articles ?", 0),
+                ("Lire les articles ?", "Lire les articles (W1a)", 0), ("Lire les articles ?", "Une source à la fois", 1),
+                ("Lire les articles (W1a)", "Une source à la fois", 0),
+                ("Relectures", "Relire ?", 0), ("Relire ?", "Relire les articles (W1a)", 0),
+                ("Signalements reçus", "Chercher les signalements", 0), ("Chercher les signalements", "Trier les signalements", 0),
+                ("Trier les signalements", "Écrire ?", 0), ("Écrire ?", "Enregistrer les signalements", 0), ("Écrire ?", "Préparer la lecture des signalements", 1),
+                ("Enregistrer les signalements", "Préparer la lecture des signalements", 0),
+                ("Préparer la lecture des signalements", "Lire les signalements ?", 0),
+                ("Lire les signalements ?", "Lire les articles signalés (W1a)", 0)]:
+    w.lie(s, d, o)
+
+out = R
+out.mkdir(exist_ok=True)
+(out / 'W1a_Lecture_des_articles.json').write_text(json.dumps(a.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris', 'callerPolicy': 'workflowsFromSameOwner'}), ensure_ascii=False, indent=2))
+(out / 'W1_Collecte.json').write_text(json.dumps(w.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
+print(len(a.nodes), 'nœuds W1a ;', len(w.nodes), 'nœuds W1')

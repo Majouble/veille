@@ -1,0 +1,1358 @@
+{
+  "name": "W1 · Collecte",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "5 7-20 * * *"
+            }
+          ]
+        }
+      },
+      "id": "773f8ed7-d7a3-4d77-9f6c-303e748429e7",
+      "name": "Toutes les heures en journée",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "veille-signalement-fd00b8664f89483f",
+        "options": {}
+      },
+      "id": "17b2b0c7-bda3-4f34-97c6-3cdf43c2d268",
+      "name": "Signalement ou relance (Grist)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        520
+      ],
+      "webhookId": "09d642f1-dcde-455c-b405-68260646501f"
+    },
+    {
+      "parameters": {
+        "jsCode": "// À adapter une fois, à l'installation. Aucun secret ici : la clé d'API est dans l'identifiant « Grist veille ».\nconst reglages = {\n  grist: 'https://grist.exemple.gouv.fr', // adresse de l'instance Grist, sans barre finale\n  doc: 'IDENTIFIANT_DU_DOCUMENT',          // identifiant du document de veille (dans son adresse)\n  agent_http: 'feed-reader/1.0',           // en-tête anonyme présenté aux sites : ni service, ni ministère\n};\nconst entree = $input.first().json;\nconst signalements = Array.isArray(entree.body) ? entree.body : null; // webhook Grist : tableau de fiches\nreturn [{ json: { reglages, signalements, debut: Math.floor(Date.now() / 1000) } }];\n"
+      },
+      "id": "c5992d2a-2d00-47be-afd6-f9c0c2b50f91",
+      "name": "Réglages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/tables/Config/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "42702d1e-e11c-45dc-93f6-2b87c9decdc0",
+      "name": "Lire la configuration",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Lit la table Config ; une clé absente ou illisible prend la valeur par défaut des spécifications.\nconst defauts = {\n  traitements: { extraction: true, prequalification: false },\n  reprise_jours: 7,\n  extraction: { seuil_caracteres: 500, pages_pdf: 30, plafond_caracteres: 100000, pause_secondes: 2 },\n  dedoublonnage: { proches_jours: 7, seuil_titres: 0.85, parametres_suivi: ['utm_', 'xtor', 'at_', 'fbclid', 'gclid'] },\n  signalement: { pourquoi_max: 280, extrait_en_contenu: 2000 },\n};\nconst reponse = $input.first().json;\nconst lignes = reponse.records || [];\nconst illisibles = [];\nconst lire = (cle) => {\n  const l = lignes.find((r) => r.fields.Cle === 'veille.' + cle);\n  if (!l) return undefined;\n  try { return JSON.parse(l.fields.Valeur); } catch (e) { illisibles.push('veille.' + cle); return undefined; }\n};\nconst objet = (cle) => Object.assign({}, defauts[cle], (typeof lire(cle) === 'object' && lire(cle)) || {});\nconst reprise = lire('reprise_jours');\nconst config = {\n  traitements: objet('traitements'),\n  reprise_jours: Number.isFinite(reprise) && reprise > 0 ? reprise : defauts.reprise_jours,\n  extraction: objet('extraction'),\n  dedoublonnage: objet('dedoublonnage'),\n  signalement: objet('signalement'),\n};\nconst avertissement = reponse.error ? 'Config illisible, valeurs par défaut : ' + message(reponse.error)\n  : illisibles.length ? 'Clés illisibles, valeurs par défaut : ' + illisibles.join(', ') : '';\nreturn [{ json: { ...$('Réglages').first().json, config, avertissement } }];\n"
+      },
+      "id": "6bbb326e-df16-4e34-a130-0861732335da",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d8d7b1e3-cb1e-477f-9981-6562fad3443e",
+              "leftValue": "={{ !!$json.signalements }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "39af2b6f-ff19-4a7d-9675-6f403ff7fa11",
+      "name": "Signalement ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/tables/Sources/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "{\"Active\":[true]}"
+            }
+          ]
+        }
+      },
+      "id": "499fdead-e894-49f2-86e8-eaa1676f2ff5",
+      "name": "Lire les sources",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/tables/Fiches_veille/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "sort",
+              "value": "-Collecte_le"
+            },
+            {
+              "name": "limit",
+              "value": "300"
+            }
+          ]
+        }
+      },
+      "id": "a049673d-3a86-4b59-8c66-695553ec6ea2",
+      "name": "Lire les fiches récentes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Choisit les sources à relever : actives, relevées automatiquement, dont la dernière collecte est plus ancienne que leur rythme.\nconst base = $('Configuration').first().json;\nconst sources = $('Lire les sources').first().json.records || [];\nconst maintenant = Math.floor(Date.now() / 1000);\nconst heures = { 'Toutes les 2 heures': 2, Quotidien: 24, Hebdomadaire: 168 };\nconst modes = ['Flux RSS', 'Plan du site', 'Page web'];\nconst dues = [];\nfor (const r of sources) {\n  const f = r.fields;\n  if (!f.Active || !modes.includes(f.Mode_collecte)) continue; // mode vide : W2 doit d'abord découvrir la source\n  const rythme = (heures[f.Rythme] || 24) * 3600;\n  if (f.Derniere_collecte && maintenant - f.Derniere_collecte < rythme - 600) continue; // 10 minutes de marge\n  let vitrine = f.Flux || f.Site || '';\n  if (f.Mode_collecte === 'Plan du site' && !f.Flux) vitrine = absolu('/sitemap.xml', f.Site) || '';\n  if (!absolu(vitrine)) continue;\n  dues.push({ json: { ...base, source: {\n    id: r.id, nom: f.Nom || '', vitrine, mode: f.Mode_collecte, motif: f.Motif_lien || '',\n    axes: Array.isArray(f.Axes) ? f.Axes.slice(1) : [], etat: f.Etat_flux || '',\n  } } });\n}\nreturn dues;\n"
+      },
+      "id": "e40d9589-a57b-4d92-94e5-8b7492b5cc4b",
+      "name": "Contexte",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "ea83b6a8-1775-44ba-b012-e6e194efd2d2",
+      "name": "Une source à la fois",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1760,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "2118838e-5ab5-450e-a936-b958faca9196",
+      "name": "Fin des sources",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.source.vitrine }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "={{ $json.reglages.agent_http }}"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,application/pdf;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "3cd25a48-5312-4c4a-a841-aab482db5250",
+      "name": "Relever la vitrine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// ===== Lecture des vitrines : flux RSS ou Atom, plan du site, page web =====\nfunction balise(bloc, nom) {\n  const m = bloc.match(new RegExp('<' + nom + '\\\\b[^>]*>([\\\\s\\\\S]*?)</' + nom + '>', 'i'));\n  return m ? sansCdata(m[1]).trim() : '';\n}\nfunction attributs(tag) {\n  const a = {};\n  for (const m of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')/g)) a[m[1].toLowerCase()] = m[3] ?? m[4] ?? '';\n  return a;\n}\nfunction lireFlux(xml, base) {\n  const blocs = [...String(xml ?? '').matchAll(/<(item|entry)\\b[\\s\\S]*?<\\/\\1>/gi)].map((m) => m[0]);\n  return blocs.map((b) => {\n    let lien = decoder(balise(b, 'link'));\n    if (!lien) {\n      const liens = [...b.matchAll(/<link\\b[^>]*>/gi)].map((m) => attributs(m[0]));\n      const choisi = liens.find((a) => !a.rel || a.rel === 'alternate') || liens[0];\n      lien = choisi ? decoder(choisi.href || '') : '';\n    }\n    const guid = decoder(balise(b, 'guid') || balise(b, 'id'));\n    const contenu = balise(b, 'content:encoded') || balise(b, 'content');\n    return {\n      titre: texteBrut(decoder(balise(b, 'title'))),\n      lien: absolu(lien || (/^https?:/.test(guid) ? guid : ''), base),\n      guid,\n      date: lireDate(balise(b, 'pubDate') || balise(b, 'published') || balise(b, 'dc:date') || balise(b, 'updated')),\n      extrait: texteBrut(decoder(balise(b, 'description') || balise(b, 'summary'))),\n      contenu: texteBrut(decoder(contenu)),\n    };\n  }).filter((e) => e.lien);\n}\nfunction lirePlan(xml, base) {\n  const x = String(xml ?? '');\n  const estIndex = /<sitemapindex\\b/i.test(x);\n  const entrees = [...x.matchAll(/<(url|sitemap)\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi)].map((m) => ({\n    lien: absolu(decoder(balise(m[2], 'loc')), base),\n    date: lireDate(balise(m[2], 'lastmod') || balise(m[2], 'news:publication_date')),\n    titre: texteBrut(decoder(balise(m[2], 'news:title'))),\n  })).filter((e) => e.lien);\n  return { estIndex, entrees };\n}\nfunction lirePage(html, base, motif) {\n  const hote = nomDuSite(base);\n  const vus = new Set();\n  const liens = [];\n  for (const m of String(html ?? '').matchAll(/<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/gi)) {\n    const href = attributs(m[1]).href;\n    const lien = absolu(href, base);\n    if (!lien || nomDuSite(lien) !== hote) continue;\n    const chemin = new URL(lien).pathname;\n    if (motif ? !chemin.includes(motif) : chemin.length < 2) continue;\n    const titre = texteBrut(m[2]) || decoder(attributs(m[1]).title || '');\n    if (titre.length < (motif ? 10 : 25)) continue;\n    const cle = lien.split('#')[0];\n    if (vus.has(cle)) continue;\n    vus.add(cle);\n    liens.push({ titre, lien: cle, guid: '', date: null, extrait: '', contenu: '' });\n  }\n  return liens.slice(0, 100);\n}\n// ===== fin de la lecture des vitrines =====\n\n// Repère un plan du site qui n'est qu'un index de plans : on relèvera alors le plus récent.\nconst ctx = $('Une source à la fois').item.json;\nconst r = $input.item.json;\nconst erreur = r.error ? message(r.error) : '';\nconst corps = erreur ? '' : String(r.body ?? '');\nlet sous_plan = '';\nif (!erreur && ctx.source.mode === 'Plan du site') {\n  const p = lirePlan(corps, ctx.source.vitrine);\n  if (p.estIndex && p.entrees.length) sous_plan = p.entrees.sort((a, b) => (b.date || 0) - (a.date || 0))[0].lien;\n}\nreturn { json: { corps, erreur, sous_plan } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "3282f518-8f91-43ad-9400-6a3a487fc69c",
+      "name": "Plan d'index ?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "bd094b8a-0747-4f8f-9322-efd7b78f76cd",
+              "leftValue": "={{ $json.sous_plan }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9f8b5ec1-d9af-4985-9db6-2e6abdc7bd4e",
+      "name": "Index de plans ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.sous_plan }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "={{ $('Une source à la fois').item.json.reglages.agent_http }}"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,application/pdf;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "695d4af7-d7a3-4a09-9fcc-fad82b20521a",
+      "name": "Relever le sous-plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// ===== Lecture des vitrines : flux RSS ou Atom, plan du site, page web =====\nfunction balise(bloc, nom) {\n  const m = bloc.match(new RegExp('<' + nom + '\\\\b[^>]*>([\\\\s\\\\S]*?)</' + nom + '>', 'i'));\n  return m ? sansCdata(m[1]).trim() : '';\n}\nfunction attributs(tag) {\n  const a = {};\n  for (const m of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')/g)) a[m[1].toLowerCase()] = m[3] ?? m[4] ?? '';\n  return a;\n}\nfunction lireFlux(xml, base) {\n  const blocs = [...String(xml ?? '').matchAll(/<(item|entry)\\b[\\s\\S]*?<\\/\\1>/gi)].map((m) => m[0]);\n  return blocs.map((b) => {\n    let lien = decoder(balise(b, 'link'));\n    if (!lien) {\n      const liens = [...b.matchAll(/<link\\b[^>]*>/gi)].map((m) => attributs(m[0]));\n      const choisi = liens.find((a) => !a.rel || a.rel === 'alternate') || liens[0];\n      lien = choisi ? decoder(choisi.href || '') : '';\n    }\n    const guid = decoder(balise(b, 'guid') || balise(b, 'id'));\n    const contenu = balise(b, 'content:encoded') || balise(b, 'content');\n    return {\n      titre: texteBrut(decoder(balise(b, 'title'))),\n      lien: absolu(lien || (/^https?:/.test(guid) ? guid : ''), base),\n      guid,\n      date: lireDate(balise(b, 'pubDate') || balise(b, 'published') || balise(b, 'dc:date') || balise(b, 'updated')),\n      extrait: texteBrut(decoder(balise(b, 'description') || balise(b, 'summary'))),\n      contenu: texteBrut(decoder(contenu)),\n    };\n  }).filter((e) => e.lien);\n}\nfunction lirePlan(xml, base) {\n  const x = String(xml ?? '');\n  const estIndex = /<sitemapindex\\b/i.test(x);\n  const entrees = [...x.matchAll(/<(url|sitemap)\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi)].map((m) => ({\n    lien: absolu(decoder(balise(m[2], 'loc')), base),\n    date: lireDate(balise(m[2], 'lastmod') || balise(m[2], 'news:publication_date')),\n    titre: texteBrut(decoder(balise(m[2], 'news:title'))),\n  })).filter((e) => e.lien);\n  return { estIndex, entrees };\n}\nfunction lirePage(html, base, motif) {\n  const hote = nomDuSite(base);\n  const vus = new Set();\n  const liens = [];\n  for (const m of String(html ?? '').matchAll(/<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/gi)) {\n    const href = attributs(m[1]).href;\n    const lien = absolu(href, base);\n    if (!lien || nomDuSite(lien) !== hote) continue;\n    const chemin = new URL(lien).pathname;\n    if (motif ? !chemin.includes(motif) : chemin.length < 2) continue;\n    const titre = texteBrut(m[2]) || decoder(attributs(m[1]).title || '');\n    if (titre.length < (motif ? 10 : 25)) continue;\n    const cle = lien.split('#')[0];\n    if (vus.has(cle)) continue;\n    vus.add(cle);\n    liens.push({ titre, lien: cle, guid: '', date: null, extrait: '', contenu: '' });\n  }\n  return liens.slice(0, 100);\n}\n// ===== fin de la lecture des vitrines =====\n\n// Lit la vitrine selon le mode de collecte et met chaque article au format de l'élément collecté.\nconst ctx = $('Une source à la fois').item.json;\nconst r = $input.item.json;\nlet corps, erreur;\nif ('corps' in r) { corps = r.corps; erreur = r.erreur; } // vitrine lue directement\nelse { erreur = r.error ? 'Sous-plan : ' + message(r.error) : ''; corps = erreur ? '' : String(r.body ?? ''); } // sous-plan\nconst s = ctx.source;\nconst cfg = ctx.config;\nlet bruts = [];\nif (!erreur) {\n  if (s.mode === 'Flux RSS') {\n    bruts = lireFlux(corps, s.vitrine);\n    if (!bruts.length && !/<(rss|feed|rdf:RDF)\\b/i.test(corps)) erreur = \"L'adresse ne renvoie pas un flux lisible\";\n  } else if (s.mode === 'Plan du site') {\n    bruts = lirePlan(corps, s.vitrine).entrees\n      .filter((e) => !/\\.xml(\\.gz)?(\\?|$)/i.test(e.lien))\n      .sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, 200)\n      .map((e) => ({ ...e, guid: '', extrait: '', contenu: '' }));\n  } else {\n    bruts = lirePage(corps, s.vitrine, s.motif);\n  }\n}\nconst voie = { 'Flux RSS': 'Flux', 'Plan du site': 'Plan du site', 'Page web': 'Page web' }[s.mode];\nconst suivi = cfg.dedoublonnage.parametres_suivi;\nconst elements = [];\nconst vus = new Set();\nfor (const b of bruts) {\n  const lien_normalise = normaliserLien(b.lien, suivi);\n  if (!lien_normalise) continue;\n  const identifiant = couper(String(b.guid || '').trim() || lien_normalise, 500);\n  if (vus.has(identifiant) || vus.has(lien_normalise)) continue;\n  vus.add(identifiant); vus.add(lien_normalise);\n  elements.push({\n    voie, source: s.id, lien: b.lien, lien_normalise, identifiant,\n    titre: couper(b.titre, 300), date: b.date || null,\n    extrait: couper(b.extrait, 2000), contenu: couper(b.contenu, cfg.extraction.plafond_caracteres),\n    auteur: 'automate', recu_le: Math.floor(Date.now() / 1000),\n  });\n}\nreturn { json: { elements, erreur } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "0c4cb30d-df71-4a0a-a96f-3ee6ed42e90f",
+      "name": "Lire la vitrine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prépare les recherches dans Liens_vus : la source a-t-elle déjà été relevée, et quels liens sont déjà connus.\nconst s = $('Une source à la fois').first().json.source;\nconst { elements } = $('Lire la vitrine').first().json;\nconst morceaux = (liste, n) => { const r = []; for (let i = 0; i < liste.length; i += n) r.push(liste.slice(i, i + n)); return r; };\nconst requetes = [{ json: { sorte: 'source', filtre: JSON.stringify({ Source: [s.id] }), limite: 1 } }];\nfor (const m of morceaux(elements.map((e) => e.identifiant), 20)) requetes.push({ json: { sorte: 'identifiant', filtre: JSON.stringify({ Identifiant: m }), limite: 0 } });\nfor (const m of morceaux(elements.map((e) => e.lien_normalise), 20)) requetes.push({ json: { sorte: 'lien', filtre: JSON.stringify({ Lien: m }), limite: 0 } });\nreturn requetes;\n"
+      },
+      "id": "13ac4c21-428e-47ef-9461-a36b1d9893b1",
+      "name": "Préparer la recherche",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/tables/Liens_vus/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={{ $json.filtre }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $json.limite }}"
+            }
+          ]
+        }
+      },
+      "id": "7fd89d35-0263-4f67-9b79-7fa0fe25b644",
+      "name": "Chercher dans Liens_vus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// ===== Lecture des vitrines : flux RSS ou Atom, plan du site, page web =====\nfunction balise(bloc, nom) {\n  const m = bloc.match(new RegExp('<' + nom + '\\\\b[^>]*>([\\\\s\\\\S]*?)</' + nom + '>', 'i'));\n  return m ? sansCdata(m[1]).trim() : '';\n}\nfunction attributs(tag) {\n  const a = {};\n  for (const m of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')/g)) a[m[1].toLowerCase()] = m[3] ?? m[4] ?? '';\n  return a;\n}\nfunction lireFlux(xml, base) {\n  const blocs = [...String(xml ?? '').matchAll(/<(item|entry)\\b[\\s\\S]*?<\\/\\1>/gi)].map((m) => m[0]);\n  return blocs.map((b) => {\n    let lien = decoder(balise(b, 'link'));\n    if (!lien) {\n      const liens = [...b.matchAll(/<link\\b[^>]*>/gi)].map((m) => attributs(m[0]));\n      const choisi = liens.find((a) => !a.rel || a.rel === 'alternate') || liens[0];\n      lien = choisi ? decoder(choisi.href || '') : '';\n    }\n    const guid = decoder(balise(b, 'guid') || balise(b, 'id'));\n    const contenu = balise(b, 'content:encoded') || balise(b, 'content');\n    return {\n      titre: texteBrut(decoder(balise(b, 'title'))),\n      lien: absolu(lien || (/^https?:/.test(guid) ? guid : ''), base),\n      guid,\n      date: lireDate(balise(b, 'pubDate') || balise(b, 'published') || balise(b, 'dc:date') || balise(b, 'updated')),\n      extrait: texteBrut(decoder(balise(b, 'description') || balise(b, 'summary'))),\n      contenu: texteBrut(decoder(contenu)),\n    };\n  }).filter((e) => e.lien);\n}\nfunction lirePlan(xml, base) {\n  const x = String(xml ?? '');\n  const estIndex = /<sitemapindex\\b/i.test(x);\n  const entrees = [...x.matchAll(/<(url|sitemap)\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi)].map((m) => ({\n    lien: absolu(decoder(balise(m[2], 'loc')), base),\n    date: lireDate(balise(m[2], 'lastmod') || balise(m[2], 'news:publication_date')),\n    titre: texteBrut(decoder(balise(m[2], 'news:title'))),\n  })).filter((e) => e.lien);\n  return { estIndex, entrees };\n}\nfunction lirePage(html, base, motif) {\n  const hote = nomDuSite(base);\n  const vus = new Set();\n  const liens = [];\n  for (const m of String(html ?? '').matchAll(/<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/gi)) {\n    const href = attributs(m[1]).href;\n    const lien = absolu(href, base);\n    if (!lien || nomDuSite(lien) !== hote) continue;\n    const chemin = new URL(lien).pathname;\n    if (motif ? !chemin.includes(motif) : chemin.length < 2) continue;\n    const titre = texteBrut(m[2]) || decoder(attributs(m[1]).title || '');\n    if (titre.length < (motif ? 10 : 25)) continue;\n    const cle = lien.split('#')[0];\n    if (vus.has(cle)) continue;\n    vus.add(cle);\n    liens.push({ titre, lien: cle, guid: '', date: null, extrait: '', contenu: '' });\n  }\n  return liens.slice(0, 100);\n}\n// ===== fin de la lecture des vitrines =====\n\n// ===== Extraction d'un article, robots.txt, proximité des titres =====\nfunction metas(html) {\n  const res = {};\n  for (const m of String(html).matchAll(/<meta\\b[^>]*>/gi)) {\n    const a = attributs(m[0]);\n    const cle = (a.property || a.name || a.itemprop || '').toLowerCase();\n    if (cle && a.content !== undefined && res[cle] === undefined) res[cle] = decoder(a.content);\n  }\n  return res;\n}\nfunction lienCanonique(html, base) {\n  for (const m of String(html).matchAll(/<link\\b[^>]*>/gi)) {\n    const a = attributs(m[0]);\n    if ((a.rel || '').toLowerCase().split(/\\s+/).includes('canonical') && a.href) return absolu(a.href, base);\n  }\n  return null;\n}\nfunction lireJsonLd(html) {\n  const res = { titre: '', date: null, texte: '' };\n  for (const m of String(html).matchAll(/<script\\b[^>]*type\\s*=\\s*[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n    let d;\n    try { d = JSON.parse(m[1].trim()); } catch (e) { continue; }\n    const liste = [].concat(d).flatMap((o) => (o && o['@graph'] ? [].concat(o['@graph']) : [o]));\n    for (const o of liste) {\n      if (!o || typeof o !== 'object') continue;\n      const types = [].concat(o['@type'] || []).join(' ');\n      if (!/Article|Report|BlogPosting|NewsArticle|Posting|Legislation/i.test(types)) continue;\n      res.titre = res.titre || texteBrut(o.headline || o.name || '');\n      res.date = res.date || lireDate(o.datePublished || o.dateCreated);\n      const corps = texteBrut(o.articleBody || o.text || '');\n      if (corps.length > res.texte.length) res.texte = corps;\n    }\n  }\n  return res;\n}\nfunction blocPrincipal(html) {\n  let h = String(html).replace(/<!--[\\s\\S]*?-->/g, ' ');\n  h = h.replace(/<(script|style|noscript|template|svg|iframe|form|button|select)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  h = h.replace(/<(nav|header|footer|aside)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  h = h.replace(/<(div|section|ul)\\b[^>]*(class|id)\\s*=\\s*[\"'][^\"']*(menu|breadcrumb|fil-ariane|share|partage|cookie|newsletter|related|pagination|sidebar)[^\"']*[\"'][^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ');\n  const articles = [...h.matchAll(/<article\\b[^>]*>([\\s\\S]*?)<\\/article>/gi)].map((m) => texteBrut(m[1]));\n  if (articles.length) return articles.sort((a, b) => b.length - a.length)[0];\n  const main = h.match(/<main\\b[^>]*>([\\s\\S]*?)<\\/main>/i) || h.match(/<[^>]+role\\s*=\\s*[\"']main[\"'][^>]*>([\\s\\S]*)/i);\n  if (main) return texteBrut(main[1]);\n  const corps = h.match(/<body\\b[^>]*>([\\s\\S]*?)(<\\/body>|$)/i);\n  return texteBrut(corps ? corps[1] : h);\n}\nconst MENTIONS_PAYANT = /(réservé aux abonnés|réservé à nos abonnés|article réservé|abonnez-vous pour|déjà abonné|pour lire la suite|contenu réservé|subscribers only|subscribe to read)/i;\nfunction extrairePage(html, base, seuil) {\n  const ld = lireJsonLd(html);\n  const m = metas(html);\n  const titreHtml = texteBrut((String(html).match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || '');\n  let texte = ld.texte;\n  if (texte.length < seuil) {\n    const bloc = blocPrincipal(html);\n    if (bloc.length > texte.length) texte = bloc;\n  }\n  return {\n    titre: couper(ld.titre || m['og:title'] || m['twitter:title'] || titreHtml, 300),\n    date: ld.date || lireDate(m['article:published_time'] || m['datepublished'] || m['dc.date'] || m['date']),\n    canonique: lienCanonique(html, base) || absolu(m['og:url'], base),\n    texte,\n    payant: texte.length < seuil && MENTIONS_PAYANT.test(texteBrut(html)),\n  };\n}\nfunction robotsAutorise(txt, chemin, agent) {\n  const groupes = [];\n  let courant = null;\n  let dernierEtaitAgent = false;\n  for (const brute of String(txt ?? '').split(/\\r?\\n/)) {\n    const ligne = brute.replace(/#.*$/, '').trim();\n    const m = ligne.match(/^([a-z-]+)\\s*:\\s*(.*)$/i);\n    if (!m) continue;\n    const cle = m[1].toLowerCase();\n    const val = m[2].trim();\n    if (cle === 'user-agent') {\n      if (!dernierEtaitAgent) { courant = { agents: [], regles: [] }; groupes.push(courant); }\n      courant.agents.push(val.toLowerCase());\n      dernierEtaitAgent = true;\n    } else {\n      dernierEtaitAgent = false;\n      if (courant && (cle === 'allow' || cle === 'disallow')) courant.regles.push({ permis: cle === 'allow', motif: val });\n    }\n  }\n  const nom = String(agent).toLowerCase().split('/')[0];\n  const groupe = groupes.find((g) => g.agents.some((a) => a !== '*' && nom.includes(a))) || groupes.find((g) => g.agents.includes('*'));\n  if (!groupe) return true;\n  let meilleur = null;\n  for (const r of groupe.regles) {\n    if (!r.motif) continue;\n    const re = new RegExp('^' + r.motif.replace(/[.+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\*/g, '.*').replace(/\\\\\\$$/, '$'));\n    if (re.test(chemin) && (!meilleur || r.motif.length > meilleur.motif.length || (r.motif.length === meilleur.motif.length && r.permis))) meilleur = r;\n  }\n  return !meilleur || meilleur.permis;\n}\nfunction titreNormalise(t) { return String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }\nfunction proximite(a, b) {\n  const paires = (s) => { const r = []; for (let i = 0; i < s.length - 1; i++) r.push(s.slice(i, i + 2)); return r; };\n  const x = paires(titreNormalise(a));\n  const y = paires(titreNormalise(b));\n  if (!x.length || !y.length) return 0;\n  const reste = [...y];\n  let communs = 0;\n  for (const g of x) { const i = reste.indexOf(g); if (i >= 0) { communs++; reste.splice(i, 1); } }\n  return Math.round((2 * communs / (x.length + y.length)) * 100) / 100;\n}\n// ===== fin de l'extraction =====\n\n// Compare la vitrine à la mémoire des liens et prépare, en une seule écriture, les liens vus, les fiches et le journal.\nconst ctx = $('Une source à la fois').first().json;\nconst { elements, erreur: erreurVitrine } = $('Lire la vitrine').first().json;\nconst requetes = $('Préparer la recherche').all();\nconst reponses = $input.all();\nconst cfg = ctx.config;\nconst s = ctx.source;\nconst maintenant = Math.floor(Date.now() / 1000);\nlet premier = true;\nlet erreurMemoire = '';\nconst connus = new Set();\nreponses.forEach((r, i) => {\n  if (r.json.error) { erreurMemoire = 'Lecture de Liens_vus : ' + message(r.json.error); return; }\n  const lignes = r.json.records || [];\n  if (requetes[i] && requetes[i].json.sorte === 'source') { if (lignes.length) premier = false; return; }\n  for (const l of lignes) { connus.add(l.fields.Identifiant); connus.add(l.fields.Lien); }\n});\nconst erreur = erreurVitrine || erreurMemoire;\nconst lus = erreur ? [] : elements; // sans mémoire lisible, on ne crée rien plutôt que de risquer des doublons\nconst nouveaux = lus.filter((e) => !connus.has(e.identifiant) && !connus.has(e.lien_normalise));\nconst limite = maintenant - cfg.reprise_jours * 86400;\nconst fenetre = maintenant - cfg.dedoublonnage.proches_jours * 86400;\nconst recentes = ($('Lire les fiches récentes').first().json.records || [])\n  .filter((r) => (r.fields.Collecte_le || 0) >= fenetre && r.fields.Titre && !/^Sans titre/.test(r.fields.Titre))\n  .map((r) => ({ id: r.id, titre: r.fields.Titre }));\nconst liens = [];\nconst fiches = [];\nfor (const e of nouveaux) {\n  let suite = premier\n    ? (e.date && e.date >= limite ? 'Fiche créée' : 'Reprise initiale')\n    : (e.date && e.date < limite ? 'Trop ancien' : 'Fiche créée');\n  if (suite === 'Fiche créée' && fiches.length >= 100) suite = 'Trop ancien'; // plafond d'un passage\n  liens.push({ e, suite });\n  if (suite !== 'Fiche créée') continue;\n  let proche = 0;\n  let meilleur = 0;\n  if (e.titre) for (const r of recentes) { const p = proximite(e.titre, r.titre); if (p >= cfg.dedoublonnage.seuil_titres && p > meilleur) { meilleur = p; proche = r.id; } }\n  fiches.push({ e, proche, rang: liens.length - 1 });\n}\nconst vitrine_saturee = !premier && lus.length >= 5 && nouveaux.length === lus.length;\nconst actions = [];\nconst plan = { idxLiens: -1, idxFiches: -1, rangs: fiches.map((f) => f.rang), fiches: [] };\nif (liens.length) {\n  plan.idxLiens = actions.length;\n  actions.push(['BulkAddRecord', 'Liens_vus', liens.map(() => null), {\n    Identifiant: liens.map((l) => l.e.identifiant), Lien: liens.map((l) => l.e.lien_normalise),\n    Source: liens.map(() => s.id), Vu_le: liens.map(() => maintenant), Suite: liens.map((l) => l.suite),\n  }]);\n}\nif (fiches.length) {\n  plan.idxFiches = actions.length;\n  const col = (fn) => fiches.map(fn);\n  actions.push(['BulkAddRecord', 'Fiches_veille', fiches.map(() => null), {\n    Titre: col((f) => f.e.titre || 'Sans titre (' + nomDuSite(f.e.lien) + ')'),\n    Lien: col((f) => f.e.lien),\n    Source: col(() => s.id),\n    Date_publication: col((f) => jourParis(f.e.date)),\n    Voie_entree: col((f) => f.e.voie),\n    Extrait: col((f) => f.e.extrait),\n    Statut: col(() => 'À qualifier'),\n    Axe_pressenti: col(() => (s.axes.length === 1 ? s.axes[0] : 0)),\n    Proche_de: col((f) => f.proche),\n    Type_media: col((f) => (/\\.pdf(\\?|$)/i.test(f.e.lien) ? 'Rapport' : 'Article')),\n  }]);\n  plan.fiches = fiches.map((f) => ({\n    lien: f.e.lien, titre: f.e.titre, extrait: f.e.extrait, contenu: f.e.contenu, voie: f.e.voie,\n    source: s.id, date_publication: f.e.date || null, type_media: /\\.pdf(\\?|$)/i.test(f.e.lien) ? 'Rapport' : 'Article',\n  }));\n}\nplan.journal = {\n  Source: s.id, Debut: maintenant, Nb_lus: lus.length, Nb_nouveaux: nouveaux.length,\n  Nb_doublons: lus.length - nouveaux.length, Vitrine_saturee: vitrine_saturee, Erreur: erreur,\n};\nactions.push(['AddRecord', 'Journal_collecte', null, plan.journal]);\nif (erreur) actions.push(['UpdateRecord', 'Sources', s.id, { Etat_flux: 'Erreur au relevé du ' + dateLisible(maintenant) + ' : ' + erreur }]);\nelse if (/^Erreur/.test(s.etat)) actions.push(['UpdateRecord', 'Sources', s.id, { Etat_flux: 'Relevé correctement le ' + dateLisible(maintenant) }]);\nreturn [{ json: { actions, plan } }];\n"
+      },
+      "id": "f3e43202-9d60-43a2-a41b-e66df47c638b",
+      "name": "Trier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/apply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.actions) }}"
+      },
+      "id": "6188650d-370f-4182-b800-08034b245a28",
+      "name": "Créer liens, fiches et journal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Récupère les numéros attribués par Grist et prépare le rattachement de chaque lien vu à sa fiche.\nconst { plan } = $('Trier').first().json;\nconst r = $input.first().json;\nconst actions2 = [];\nlet lecture = [];\nif (r.error) {\n  actions2.push(['AddRecord', 'Journal_collecte', null, { ...plan.journal, Erreur: 'Écriture dans Grist impossible : ' + message(r.error) }]);\n} else {\n  const rv = r.retValues || [];\n  const idsLiens = plan.idxLiens >= 0 ? rv[plan.idxLiens] || [] : [];\n  const idsFiches = plan.idxFiches >= 0 ? rv[plan.idxFiches] || [] : [];\n  if (idsFiches.length) actions2.push(['BulkUpdateRecord', 'Liens_vus', plan.rangs.map((i) => idsLiens[i]), { Fiche: idsFiches }]);\n  lecture = plan.fiches.map((f, i) => ({ ...f, fiche_id: idsFiches[i] })).filter((f) => f.fiche_id);\n}\nreturn [{ json: { actions2, lecture } }];\n"
+      },
+      "id": "ff8b6f44-9822-4fbc-8755-194f7ecbc39a",
+      "name": "Fiches créées",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "539d16a5-cf74-4033-a7f6-24066b7a13de",
+              "leftValue": "={{ $json.actions2.length }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "49e66c9f-1851-41ef-943c-abf5029f7380",
+      "name": "Rattacher ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/apply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.actions2) }}"
+      },
+      "id": "eebd60f8-7b50-4d33-94ac-1a7b05a22c1f",
+      "name": "Rattacher les liens aux fiches",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prépare l'appel de W1a pour les fiches créées par ce passage.\nconst ctx = $('Une source à la fois').first().json;\nconst { lecture } = $('Fiches créées').first().json;\nreturn [{ json: { reglages: ctx.reglages, config: ctx.config, fiches: lecture, lire: !!ctx.config.traitements.extraction && lecture.length > 0 } }];\n"
+      },
+      "id": "74e9ab39-34b5-4f70-ad9e-9811d8b2e5c9",
+      "name": "Préparer la lecture",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "338310df-4cbb-4a61-8e79-594b79b5f25e",
+              "leftValue": "={{ $json.lire }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1ebe9233-02e7-465c-bc16-00a0ee742ef8",
+      "name": "Lire les articles ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "W1a · Lecture des articles"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9a585466-07d9-4977-a0a5-6af76b325a3f",
+      "name": "Lire les articles (W1a)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        5060,
+        100
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Seconde tentative de lecture : fiches de 45 minutes à 3 heures dont la page n'a pas pu être lue.\nconst base = $('Configuration').first().json;\nconst maintenant = Math.floor(Date.now() / 1000);\nconst fiches = ($input.first().json.records || []).filter((r) => {\n  const f = r.fields;\n  const age = maintenant - (f.Collecte_le || 0);\n  return age >= 2700 && age <= 3 * 3600 && f.Lien && f.Statut !== 'Rejeté'\n    && !['Lettre', 'Manuel'].includes(f.Voie_entree) && f.Origine_texte !== 'Page';\n}).slice(0, 20).map((r) => ({\n  fiche_id: r.id, lien: r.fields.Lien, titre: r.fields.Titre || '', extrait: r.fields.Extrait || '', contenu: '',\n  voie: r.fields.Voie_entree || '', source: r.fields.Source || 0,\n  date_publication: r.fields.Date_publication || null, type_media: r.fields.Type_media || '',\n}));\nreturn [{ json: { reglages: base.reglages, config: base.config, fiches, lire: !!base.config.traitements.extraction && fiches.length > 0 } }];\n"
+      },
+      "id": "99143996-b233-42c6-b365-7a1e6173dc9c",
+      "name": "Relectures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "3458efea-71f6-4c95-a238-2defb95c8b0d",
+              "leftValue": "={{ $json.lire }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "87cf653a-3bb7-44f4-845b-614c718dfad4",
+      "name": "Relire ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "W1a · Lecture des articles"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "9f73910b-0e91-402c-99bc-091cb2b62f74",
+      "name": "Relire les articles (W1a)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        440
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Signalements et relances envoyés par Grist (colonne A_traiter cochée) : on cherche leurs liens dans la mémoire.\nconst base = $('Configuration').first().json;\nconst cfg = base.config;\nconst suivi = cfg.dedoublonnage.parametres_suivi;\nconst seuilContenu = cfg.signalement.extrait_en_contenu;\nconst fiches = (base.signalements || []).filter((f) => f && f.id && f.A_traiter !== false).map((f) => {\n  const extrait = String(f.Extrait || '');\n  return {\n    fiche_id: f.id, lien: f.Lien || '', lien_normalise: normaliserLien(f.Lien, suivi),\n    titre: f.Titre || '', extrait: couper(extrait, 2000), contenu: extrait.length > seuilContenu ? extrait : '',\n    voie: f.Voie_entree || 'Formulaire', source: typeof f.Source === 'number' ? f.Source : 0,\n    date_publication: f.Date_publication || null, type_media: f.Type_media || '',\n  };\n});\nconst morceaux = (liste, n) => { const r = []; for (let i = 0; i < liste.length; i += n) r.push(liste.slice(i, i + n)); return r; };\nconst requetes = [];\nfor (const m of morceaux(fiches.map((f) => f.fiche_id), 20)) requetes.push({ json: { filtre: JSON.stringify({ Fiche: m }) } });\nfor (const m of morceaux(fiches.map((f) => f.lien_normalise).filter(Boolean), 20)) requetes.push({ json: { filtre: JSON.stringify({ Lien: m }) } });\nif (!requetes.length) requetes.push({ json: { filtre: JSON.stringify({ Lien: ['__aucun__'] }) } });\nrequetes[0].json.fiches = fiches;\nreturn requetes;\n"
+      },
+      "id": "f9151818-9a79-4534-bbd7-613e9f879aca",
+      "name": "Signalements reçus",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/tables/Liens_vus/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={{ $json.filtre }}"
+            }
+          ]
+        }
+      },
+      "id": "bc2d6fcc-5fe6-4034-8892-6e9234c5f650",
+      "name": "Chercher les signalements",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        700
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pour chaque signalement : relance si son lien est déjà rattaché, doublon si le lien appartient à une autre fiche, sinon nouveau lien vu.\nconst base = $('Configuration').first().json;\nconst fiches = $('Signalements reçus').first().json.fiches || [];\nconst maintenant = Math.floor(Date.now() / 1000);\nconst rattachees = new Set();\nconst parLien = new Map();\nfor (const r of $input.all()) {\n  for (const l of r.json.records || []) {\n    if (l.fields.Fiche) rattachees.add(l.fields.Fiche);\n    if (!parLien.has(l.fields.Lien)) parLien.set(l.fields.Lien, { id: l.id, fiche: l.fields.Fiche || 0 });\n  }\n}\nconst extraction = !!base.config.traitements.extraction;\nconst actions = [];\nconst lecture = [];\nfor (const f of fiches) {\n  if (rattachees.has(f.fiche_id)) { lecture.push(f); continue; } // relance demandée depuis la liseuse\n  if (!f.lien_normalise) { actions.push(['UpdateRecord', 'Fiches_veille', f.fiche_id, { A_traiter: false }]); continue; }\n  const connu = parLien.get(f.lien_normalise);\n  if (connu && connu.fiche && connu.fiche !== f.fiche_id) {\n    actions.push(['UpdateRecord', 'Fiches_veille', f.fiche_id, { Canonique_de: connu.fiche, A_traiter: false }]);\n    continue;\n  }\n  if (connu) actions.push(['UpdateRecord', 'Liens_vus', connu.id, { Fiche: f.fiche_id, Suite: 'Fiche créée' }]);\n  else {\n    actions.push(['AddRecord', 'Liens_vus', null, { Identifiant: f.lien_normalise, Lien: f.lien_normalise, Source: f.source, Vu_le: maintenant, Suite: 'Fiche créée', Fiche: f.fiche_id }]);\n    parLien.set(f.lien_normalise, { id: -1, fiche: f.fiche_id }); // deux signalements du même lien dans le même envoi\n  }\n  lecture.push(f);\n}\nif (!extraction) for (const f of lecture.splice(0)) actions.push(['UpdateRecord', 'Fiches_veille', f.fiche_id, { A_traiter: false }]);\nreturn [{ json: { actions, lecture } }];\n"
+      },
+      "id": "dc8e741a-34ae-4eb3-832e-e0c81a965449",
+      "name": "Trier les signalements",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "928d3ab4-327c-4f7c-9313-d70edeff492f",
+              "leftValue": "={{ $json.actions.length }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "621f8c77-f263-427a-b5eb-d173a401cf64",
+      "name": "Écrire ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Réglages').first().json.reglages.grist }}/api/docs/{{ $('Réglages').first().json.reglages.doc }}/apply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.actions) }}"
+      },
+      "id": "5756de90-87f7-4a39-a391-74dca3c072bd",
+      "name": "Enregistrer les signalements",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        640
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const base = $('Configuration').first().json;\nconst { lecture } = $('Trier les signalements').first().json;\nreturn [{ json: { reglages: base.reglages, config: base.config, fiches: lecture, lire: lecture.length > 0 } }];\n"
+      },
+      "id": "754f88aa-7236-4f5e-870a-50e9a0c87628",
+      "name": "Préparer la lecture des signalements",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "18e6f16f-8e78-4ebf-a5ba-b35e4e896329",
+              "leftValue": "={{ $json.lire }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f2a138cd-71cc-4f6a-b9ac-7a35961b8dba",
+      "name": "Lire les signalements ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "W1a · Lecture des articles"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "10b90e7b-2a83-43a6-a59f-3418663dd433",
+      "name": "Lire les articles signalés (W1a)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2640,
+        660
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Toutes les heures en journée": {
+      "main": [
+        [
+          {
+            "node": "Réglages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signalement ou relance (Grist)": {
+      "main": [
+        [
+          {
+            "node": "Réglages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Réglages": {
+      "main": [
+        [
+          {
+            "node": "Lire la configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire la configuration": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Signalement ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signalement ?": {
+      "main": [
+        [
+          {
+            "node": "Signalements reçus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire les sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les sources": {
+      "main": [
+        [
+          {
+            "node": "Lire les fiches récentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les fiches récentes": {
+      "main": [
+        [
+          {
+            "node": "Contexte",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Relectures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contexte": {
+      "main": [
+        [
+          {
+            "node": "Une source à la fois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Une source à la fois": {
+      "main": [
+        [
+          {
+            "node": "Fin des sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Relever la vitrine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relever la vitrine": {
+      "main": [
+        [
+          {
+            "node": "Plan d'index ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan d'index ?": {
+      "main": [
+        [
+          {
+            "node": "Index de plans ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Index de plans ?": {
+      "main": [
+        [
+          {
+            "node": "Relever le sous-plan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire la vitrine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relever le sous-plan": {
+      "main": [
+        [
+          {
+            "node": "Lire la vitrine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire la vitrine": {
+      "main": [
+        [
+          {
+            "node": "Préparer la recherche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la recherche": {
+      "main": [
+        [
+          {
+            "node": "Chercher dans Liens_vus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher dans Liens_vus": {
+      "main": [
+        [
+          {
+            "node": "Trier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trier": {
+      "main": [
+        [
+          {
+            "node": "Créer liens, fiches et journal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer liens, fiches et journal": {
+      "main": [
+        [
+          {
+            "node": "Fiches créées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fiches créées": {
+      "main": [
+        [
+          {
+            "node": "Rattacher ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rattacher ?": {
+      "main": [
+        [
+          {
+            "node": "Rattacher les liens aux fiches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Préparer la lecture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rattacher les liens aux fiches": {
+      "main": [
+        [
+          {
+            "node": "Préparer la lecture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la lecture": {
+      "main": [
+        [
+          {
+            "node": "Lire les articles ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les articles ?": {
+      "main": [
+        [
+          {
+            "node": "Lire les articles (W1a)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Une source à la fois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les articles (W1a)": {
+      "main": [
+        [
+          {
+            "node": "Une source à la fois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relectures": {
+      "main": [
+        [
+          {
+            "node": "Relire ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relire ?": {
+      "main": [
+        [
+          {
+            "node": "Relire les articles (W1a)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signalements reçus": {
+      "main": [
+        [
+          {
+            "node": "Chercher les signalements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher les signalements": {
+      "main": [
+        [
+          {
+            "node": "Trier les signalements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trier les signalements": {
+      "main": [
+        [
+          {
+            "node": "Écrire ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écrire ?": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer les signalements",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Préparer la lecture des signalements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enregistrer les signalements": {
+      "main": [
+        [
+          {
+            "node": "Préparer la lecture des signalements",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la lecture des signalements": {
+      "main": [
+        [
+          {
+            "node": "Lire les signalements ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les signalements ?": {
+      "main": [
+        [
+          {
+            "node": "Lire les articles signalés (W1a)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

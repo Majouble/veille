@@ -1,0 +1,36 @@
+const M = require('../liseuse/liseuse-moteur.js');
+const { tables, maintenant } = require('./donnees-test.js');
+let ok = 0, ko = 0; const eq = (a, b, m) => { const s = JSON.stringify(a) === JSON.stringify(b); s ? ok++ : ko++; if (!s) console.log('ÉCHEC', m, '\n  obtenu', JSON.stringify(a), '\n  attendu', JSON.stringify(b)); };
+const t = { config: tables.Config, axes: tables.Axes, tags: tables.Tags, sources: tables.Sources, utilisateurs: tables.Utilisateurs, lectures: tables.Lectures, fiches: tables.Fiches_veille };
+const m = M.preparer(t);
+eq([m.config.liseuse.lot_cartes, m.config.liseuse.periode_jours, m.config.publics.length], [3, 30, 4], 'config fusionnée');
+eq([m.utilisateur.role, m.utilisateur.axesSuivis, m.utilisateur.axesReferent], ['Contributeur', [1, 2], [2]], 'utilisateur');
+const ids = (e) => M.fichesAffichees(m, { periode: 0, ...e }, maintenant).map((f) => f.id);
+eq(ids({ onglet: 'fonds' }), [5, 1, 2, 6, 4], 'tout le fonds, jamais rejetée, plus récent d’abord');
+eq(ids({ onglet: 'sujets' }), [1, 2, 6], 'mes sujets');
+eq(ids({ onglet: 'favoris' }), [1], 'favoris');
+eq(ids({ onglet: 'qualifier' }), [6, 2], 'file : axe 2, plus anciennes d’abord');
+eq(ids({ onglet: 'fonds', statut: 'qualifiees' }), [1, 4], 'statut qualifiées');
+eq(ids({ onglet: 'fonds', statut: 'aqualifier' }), [5, 2, 6], 'statut à qualifier');
+eq(ids({ onglet: 'fonds', recherche: 'ECOLES somme' }), [1], 'recherche sans accents ni casse');
+eq(ids({ onglet: 'fonds', recherche: 'inondation' }), [1], 'recherche dans les tags');
+eq(ids({ onglet: 'fonds', periode: 30 }), [5, 1, 2, 6], 'période 30 jours');
+eq(ids({ onglet: 'fonds', axe: '3' }), [4], 'filtre axe');
+eq(ids({ onglet: 'fonds', typeSource: 'Institutionnel' }), [1, 4], 'type de source');
+const f2 = m.parFiche.get(2), f5 = m.parFiche.get(5), f4 = m.parFiche.get(4);
+eq([M.droits(m.utilisateur, f2).qualifier, M.droits(m.utilisateur, f4).qualifier, M.droits(m.utilisateur, f2).signaler], [true, false, true], 'droits référent');
+eq([M.droits(m.utilisateur, f5).relancer, M.droits(m.utilisateur, f4).relancer], [true, false], 'relancer');
+eq(M.droits({ ...m.utilisateur, role: 'Lecteur', axesReferent: [] }, f2).signaler, false, 'lecteur ne signale pas');
+eq(M.texteAffichable({ texte_integral: 'cfc' }, m.parFiche.get(2)), true, 'cfc couvert');
+eq(M.texteAffichable({ texte_integral: 'licence_ouverte' }, m.parFiche.get(2)), false, 'licence ouverte');
+eq(Object.keys(M.controlerSignalement({ lien: 'exemple.fr', pourquoi: '' }, m.config)), ['lien', 'pourquoi'], 'signalement invalide');
+eq(M.controlerSignalement({ lien: 'https://ex.fr', pourquoi: 'x'.repeat(281) }, m.config).pourquoi, '280 caractères au plus (281 saisis)', 'pourquoi trop long');
+eq(M.actionSignalement({ lien: ' https://www.ex.fr/a ', pourquoi: 'Intéressant', usagesPressentis: ['Formation'], axePressenti: '2', extrait: '' }),
+  ['AddRecord', 'Fiches_veille', null, { Titre: 'Sans titre (ex.fr)', Lien: 'https://www.ex.fr/a', Pourquoi: 'Intéressant', Usages_pressentis: ['L', 'Formation'], Axe_pressenti: 2, Extrait: '', Voie_entree: 'Formulaire', Statut: 'À qualifier' }], 'action signalement');
+eq(Object.keys(M.controlerQualification({ usages: ['Newsletter'] })), ['resume', 'axe', 'nature', 'publics', 'interet', 'droits', 'diffusion', 'commentaire'], 'RG-05');
+eq(M.actionQualification(2, { resume: ' R ', axe: '2', nature: 'Opérationnel', tags: ['2'], publics: ['Second degré'], interet: '2 Moyen', usages: ['Formation'], droits: 'Droits réservés', diffusion: 'Public', commentaire: '' }, true)[3],
+  { Resume: 'R', Axe: 2, Nature: 'Opérationnel', Tags: ['L', 2], Publics: ['L', 'Second degré'], Interet: '2 Moyen', Usages: ['L', 'Formation'], Droits: 'Droits réservés', Diffusion: 'Public', Commentaire_analyste: '', Statut: 'Retenu', Motif_rejet: '' }, 'action retenir');
+eq(M.actionLecture(m.parFiche.get(1), { favori: false }), ['UpdateRecord', 'Lectures', 1, { Favori: false }], 'lecture existante');
+eq(M.actionLecture(f2, {}), ['AddRecord', 'Lectures', null, { Fiche: 2 }], 'première lecture');
+eq(M.normaliserLien('https://www.Ex.fr/a/?utm_source=x#h', m.config.dedoublonnage.parametres_suivi), 'https://ex.fr/a', 'normalisation');
+console.log(ok, 'réussis,', ko, 'échecs');

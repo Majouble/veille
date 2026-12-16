@@ -1,0 +1,758 @@
+{
+  "name": "W1a · Lecture des articles",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "15e4e835-85e5-4e30-a042-31470f7bb044",
+      "name": "Appel depuis W1",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Une fiche par élément ; l'adresse du robots.txt de son site est calculée ici.\nconst e = $input.first().json;\nreturn (e.fiches || []).filter((f) => f && f.fiche_id).map((f) => ({ json: {\n  fiche: { ...f, robots: absolu('/robots.txt', f.lien) || 'https://lien-invalide.invalid/robots.txt' },\n  config: e.config, reglages: e.reglages,\n} }));\n"
+      },
+      "id": "94991c0e-a836-456d-ada3-5a980875ce67",
+      "name": "Fiches à lire",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "618d952d-9824-45e6-bd5f-3e30aa4e8dc7",
+      "name": "Une fiche à la fois",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ce que W1a renvoie au workflow qui l'a appelé.\nconst lignes = $input.all().map((i) => i.json);\nreturn [{ json: {\n  lues: lignes.length,\n  sans_page: lignes.filter((l) => l.origine !== 'Page').map((l) => ({ fiche: l.fiche, raison: l.raison })),\n  erreurs: lignes.filter((l) => l.erreur_ecriture).map((l) => ({ fiche: l.fiche, erreur: l.erreur_ecriture })),\n} }];\n"
+      },
+      "id": "eda687a9-b115-4c9a-83ed-df79eceac6b2",
+      "name": "Bilan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.fiche.robots }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "={{ $json.reglages.agent_http }}"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,application/pdf;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "12622e53-bc7f-461d-9663-75738657fabd",
+      "name": "Lire robots.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        400
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// ===== Lecture des vitrines : flux RSS ou Atom, plan du site, page web =====\nfunction balise(bloc, nom) {\n  const m = bloc.match(new RegExp('<' + nom + '\\\\b[^>]*>([\\\\s\\\\S]*?)</' + nom + '>', 'i'));\n  return m ? sansCdata(m[1]).trim() : '';\n}\nfunction attributs(tag) {\n  const a = {};\n  for (const m of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')/g)) a[m[1].toLowerCase()] = m[3] ?? m[4] ?? '';\n  return a;\n}\nfunction lireFlux(xml, base) {\n  const blocs = [...String(xml ?? '').matchAll(/<(item|entry)\\b[\\s\\S]*?<\\/\\1>/gi)].map((m) => m[0]);\n  return blocs.map((b) => {\n    let lien = decoder(balise(b, 'link'));\n    if (!lien) {\n      const liens = [...b.matchAll(/<link\\b[^>]*>/gi)].map((m) => attributs(m[0]));\n      const choisi = liens.find((a) => !a.rel || a.rel === 'alternate') || liens[0];\n      lien = choisi ? decoder(choisi.href || '') : '';\n    }\n    const guid = decoder(balise(b, 'guid') || balise(b, 'id'));\n    const contenu = balise(b, 'content:encoded') || balise(b, 'content');\n    return {\n      titre: texteBrut(decoder(balise(b, 'title'))),\n      lien: absolu(lien || (/^https?:/.test(guid) ? guid : ''), base),\n      guid,\n      date: lireDate(balise(b, 'pubDate') || balise(b, 'published') || balise(b, 'dc:date') || balise(b, 'updated')),\n      extrait: texteBrut(decoder(balise(b, 'description') || balise(b, 'summary'))),\n      contenu: texteBrut(decoder(contenu)),\n    };\n  }).filter((e) => e.lien);\n}\nfunction lirePlan(xml, base) {\n  const x = String(xml ?? '');\n  const estIndex = /<sitemapindex\\b/i.test(x);\n  const entrees = [...x.matchAll(/<(url|sitemap)\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi)].map((m) => ({\n    lien: absolu(decoder(balise(m[2], 'loc')), base),\n    date: lireDate(balise(m[2], 'lastmod') || balise(m[2], 'news:publication_date')),\n    titre: texteBrut(decoder(balise(m[2], 'news:title'))),\n  })).filter((e) => e.lien);\n  return { estIndex, entrees };\n}\nfunction lirePage(html, base, motif) {\n  const hote = nomDuSite(base);\n  const vus = new Set();\n  const liens = [];\n  for (const m of String(html ?? '').matchAll(/<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/gi)) {\n    const href = attributs(m[1]).href;\n    const lien = absolu(href, base);\n    if (!lien || nomDuSite(lien) !== hote) continue;\n    const chemin = new URL(lien).pathname;\n    if (motif ? !chemin.includes(motif) : chemin.length < 2) continue;\n    const titre = texteBrut(m[2]) || decoder(attributs(m[1]).title || '');\n    if (titre.length < (motif ? 10 : 25)) continue;\n    const cle = lien.split('#')[0];\n    if (vus.has(cle)) continue;\n    vus.add(cle);\n    liens.push({ titre, lien: cle, guid: '', date: null, extrait: '', contenu: '' });\n  }\n  return liens.slice(0, 100);\n}\n// ===== fin de la lecture des vitrines =====\n\n// ===== Extraction d'un article, robots.txt, proximité des titres =====\nfunction metas(html) {\n  const res = {};\n  for (const m of String(html).matchAll(/<meta\\b[^>]*>/gi)) {\n    const a = attributs(m[0]);\n    const cle = (a.property || a.name || a.itemprop || '').toLowerCase();\n    if (cle && a.content !== undefined && res[cle] === undefined) res[cle] = decoder(a.content);\n  }\n  return res;\n}\nfunction lienCanonique(html, base) {\n  for (const m of String(html).matchAll(/<link\\b[^>]*>/gi)) {\n    const a = attributs(m[0]);\n    if ((a.rel || '').toLowerCase().split(/\\s+/).includes('canonical') && a.href) return absolu(a.href, base);\n  }\n  return null;\n}\nfunction lireJsonLd(html) {\n  const res = { titre: '', date: null, texte: '' };\n  for (const m of String(html).matchAll(/<script\\b[^>]*type\\s*=\\s*[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n    let d;\n    try { d = JSON.parse(m[1].trim()); } catch (e) { continue; }\n    const liste = [].concat(d).flatMap((o) => (o && o['@graph'] ? [].concat(o['@graph']) : [o]));\n    for (const o of liste) {\n      if (!o || typeof o !== 'object') continue;\n      const types = [].concat(o['@type'] || []).join(' ');\n      if (!/Article|Report|BlogPosting|NewsArticle|Posting|Legislation/i.test(types)) continue;\n      res.titre = res.titre || texteBrut(o.headline || o.name || '');\n      res.date = res.date || lireDate(o.datePublished || o.dateCreated);\n      const corps = texteBrut(o.articleBody || o.text || '');\n      if (corps.length > res.texte.length) res.texte = corps;\n    }\n  }\n  return res;\n}\nfunction blocPrincipal(html) {\n  let h = String(html).replace(/<!--[\\s\\S]*?-->/g, ' ');\n  h = h.replace(/<(script|style|noscript|template|svg|iframe|form|button|select)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  h = h.replace(/<(nav|header|footer|aside)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  h = h.replace(/<(div|section|ul)\\b[^>]*(class|id)\\s*=\\s*[\"'][^\"']*(menu|breadcrumb|fil-ariane|share|partage|cookie|newsletter|related|pagination|sidebar)[^\"']*[\"'][^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ');\n  const articles = [...h.matchAll(/<article\\b[^>]*>([\\s\\S]*?)<\\/article>/gi)].map((m) => texteBrut(m[1]));\n  if (articles.length) return articles.sort((a, b) => b.length - a.length)[0];\n  const main = h.match(/<main\\b[^>]*>([\\s\\S]*?)<\\/main>/i) || h.match(/<[^>]+role\\s*=\\s*[\"']main[\"'][^>]*>([\\s\\S]*)/i);\n  if (main) return texteBrut(main[1]);\n  const corps = h.match(/<body\\b[^>]*>([\\s\\S]*?)(<\\/body>|$)/i);\n  return texteBrut(corps ? corps[1] : h);\n}\nconst MENTIONS_PAYANT = /(réservé aux abonnés|réservé à nos abonnés|article réservé|abonnez-vous pour|déjà abonné|pour lire la suite|contenu réservé|subscribers only|subscribe to read)/i;\nfunction extrairePage(html, base, seuil) {\n  const ld = lireJsonLd(html);\n  const m = metas(html);\n  const titreHtml = texteBrut((String(html).match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || '');\n  let texte = ld.texte;\n  if (texte.length < seuil) {\n    const bloc = blocPrincipal(html);\n    if (bloc.length > texte.length) texte = bloc;\n  }\n  return {\n    titre: couper(ld.titre || m['og:title'] || m['twitter:title'] || titreHtml, 300),\n    date: ld.date || lireDate(m['article:published_time'] || m['datepublished'] || m['dc.date'] || m['date']),\n    canonique: lienCanonique(html, base) || absolu(m['og:url'], base),\n    texte,\n    payant: texte.length < seuil && MENTIONS_PAYANT.test(texteBrut(html)),\n  };\n}\nfunction robotsAutorise(txt, chemin, agent) {\n  const groupes = [];\n  let courant = null;\n  let dernierEtaitAgent = false;\n  for (const brute of String(txt ?? '').split(/\\r?\\n/)) {\n    const ligne = brute.replace(/#.*$/, '').trim();\n    const m = ligne.match(/^([a-z-]+)\\s*:\\s*(.*)$/i);\n    if (!m) continue;\n    const cle = m[1].toLowerCase();\n    const val = m[2].trim();\n    if (cle === 'user-agent') {\n      if (!dernierEtaitAgent) { courant = { agents: [], regles: [] }; groupes.push(courant); }\n      courant.agents.push(val.toLowerCase());\n      dernierEtaitAgent = true;\n    } else {\n      dernierEtaitAgent = false;\n      if (courant && (cle === 'allow' || cle === 'disallow')) courant.regles.push({ permis: cle === 'allow', motif: val });\n    }\n  }\n  const nom = String(agent).toLowerCase().split('/')[0];\n  const groupe = groupes.find((g) => g.agents.some((a) => a !== '*' && nom.includes(a))) || groupes.find((g) => g.agents.includes('*'));\n  if (!groupe) return true;\n  let meilleur = null;\n  for (const r of groupe.regles) {\n    if (!r.motif) continue;\n    const re = new RegExp('^' + r.motif.replace(/[.+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\*/g, '.*').replace(/\\\\\\$$/, '$'));\n    if (re.test(chemin) && (!meilleur || r.motif.length > meilleur.motif.length || (r.motif.length === meilleur.motif.length && r.permis))) meilleur = r;\n  }\n  return !meilleur || meilleur.permis;\n}\nfunction titreNormalise(t) { return String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }\nfunction proximite(a, b) {\n  const paires = (s) => { const r = []; for (let i = 0; i < s.length - 1; i++) r.push(s.slice(i, i + 2)); return r; };\n  const x = paires(titreNormalise(a));\n  const y = paires(titreNormalise(b));\n  if (!x.length || !y.length) return 0;\n  const reste = [...y];\n  let communs = 0;\n  for (const g of x) { const i = reste.indexOf(g); if (i >= 0) { communs++; reste.splice(i, 1); } }\n  return Math.round((2 * communs / (x.length + y.length)) * 100) / 100;\n}\n// ===== fin de l'extraction =====\n\n// Le site autorise-t-il la lecture automatique de cette page ? Un robots.txt absent ou illisible autorise tout.\nconst ctx = $('Une fiche à la fois').item.json;\nconst r = $input.item.json;\nlet autorise = !!absolu(ctx.fiche.lien);\nif (autorise && !r.error && typeof r.body === 'string') {\n  const u = new URL(ctx.fiche.lien);\n  autorise = robotsAutorise(r.body, u.pathname + u.search, ctx.reglages.agent_http);\n}\nreturn { json: {\n  autorise,\n  raison: autorise ? '' : (absolu(ctx.fiche.lien) ? 'Lecture interdite par le robots.txt du site' : 'Pas de lien à lire'),\n  pause: ctx.config.extraction.pause_secondes,\n} };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "5600b972-e443-4276-904e-68c5126f59be",
+      "name": "Robots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d9a022cb-d5a2-434b-8875-c1c7a1ef6e7d",
+              "leftValue": "={{ $json.autorise }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ba33e91a-d089-48c7-a879-fb302f7c529a",
+      "name": "Lecture autorisée ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.pause }}",
+        "unit": "seconds"
+      },
+      "id": "0201a857-e059-4cc4-b591-a454ad370771",
+      "name": "Pause",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        300
+      ],
+      "webhookId": "b4235879-b707-4397-96a1-103863c253bb"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Une fiche à la fois').item.json.fiche.lien }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "={{ $('Une fiche à la fois').item.json.reglages.agent_http }}"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,application/pdf;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "925d025f-8d42-40b5-ae7a-72bcf148bb04",
+      "name": "Lire l'article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Page web, PDF, ou échec de la lecture.\nconst it = $input.item;\nconst lien = $('Une fiche à la fois').item.json.fiche.lien;\nif (it.json.error || !it.binary || !it.binary.data) {\n  return { json: { type: 'echec', raison: it.json.error ? 'Lecture impossible : ' + message(it.json.error) : 'Réponse vide' } };\n}\nconst ct = String((it.json.headers || {})['content-type'] || it.binary.data.mimeType || '').toLowerCase();\nlet type = 'echec';\nif (ct.includes('pdf') || (/\\.pdf(\\?|$)/i.test(lien) && !ct.includes('html'))) type = 'pdf';\nelse if (!ct || /html|xml|text/.test(ct)) type = 'html';\nreturn { json: { type, raison: type === 'echec' ? 'Type de document non lu : ' + ct : '' }, binary: it.binary };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "d7ff9012-8446-42f2-ae71-96f11c9602ab",
+      "name": "Type de document",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "74c60ea4-39e7-46e9-88d1-864d25f5b227",
+              "leftValue": "={{ $json.type === 'pdf' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "81dce649-2425-44c9-b46c-ae62714d6c6f",
+      "name": "PDF ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "710ea688-8eec-490a-8c4c-b8ed1909e491",
+              "leftValue": "={{ $json.type === 'html' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5c6b6fc7-05af-44d1-83ec-c528025795c9",
+      "name": "Page web ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {
+          "maxPages": "={{ $('Une fiche à la fois').item.json.config.extraction.pages_pdf }}"
+        }
+      },
+      "id": "7d024789-0d59-4f90-9d29-6cc37096113c",
+      "name": "Lire le PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "html",
+        "options": {}
+      },
+      "id": "40f12ecd-d5c3-48fd-a3c1-72408ab4ba0e",
+      "name": "Lire la page",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        380
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// ===== Lecture des vitrines : flux RSS ou Atom, plan du site, page web =====\nfunction balise(bloc, nom) {\n  const m = bloc.match(new RegExp('<' + nom + '\\\\b[^>]*>([\\\\s\\\\S]*?)</' + nom + '>', 'i'));\n  return m ? sansCdata(m[1]).trim() : '';\n}\nfunction attributs(tag) {\n  const a = {};\n  for (const m of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(\"([^\"]*)\"|'([^']*)')/g)) a[m[1].toLowerCase()] = m[3] ?? m[4] ?? '';\n  return a;\n}\nfunction lireFlux(xml, base) {\n  const blocs = [...String(xml ?? '').matchAll(/<(item|entry)\\b[\\s\\S]*?<\\/\\1>/gi)].map((m) => m[0]);\n  return blocs.map((b) => {\n    let lien = decoder(balise(b, 'link'));\n    if (!lien) {\n      const liens = [...b.matchAll(/<link\\b[^>]*>/gi)].map((m) => attributs(m[0]));\n      const choisi = liens.find((a) => !a.rel || a.rel === 'alternate') || liens[0];\n      lien = choisi ? decoder(choisi.href || '') : '';\n    }\n    const guid = decoder(balise(b, 'guid') || balise(b, 'id'));\n    const contenu = balise(b, 'content:encoded') || balise(b, 'content');\n    return {\n      titre: texteBrut(decoder(balise(b, 'title'))),\n      lien: absolu(lien || (/^https?:/.test(guid) ? guid : ''), base),\n      guid,\n      date: lireDate(balise(b, 'pubDate') || balise(b, 'published') || balise(b, 'dc:date') || balise(b, 'updated')),\n      extrait: texteBrut(decoder(balise(b, 'description') || balise(b, 'summary'))),\n      contenu: texteBrut(decoder(contenu)),\n    };\n  }).filter((e) => e.lien);\n}\nfunction lirePlan(xml, base) {\n  const x = String(xml ?? '');\n  const estIndex = /<sitemapindex\\b/i.test(x);\n  const entrees = [...x.matchAll(/<(url|sitemap)\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi)].map((m) => ({\n    lien: absolu(decoder(balise(m[2], 'loc')), base),\n    date: lireDate(balise(m[2], 'lastmod') || balise(m[2], 'news:publication_date')),\n    titre: texteBrut(decoder(balise(m[2], 'news:title'))),\n  })).filter((e) => e.lien);\n  return { estIndex, entrees };\n}\nfunction lirePage(html, base, motif) {\n  const hote = nomDuSite(base);\n  const vus = new Set();\n  const liens = [];\n  for (const m of String(html ?? '').matchAll(/<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/gi)) {\n    const href = attributs(m[1]).href;\n    const lien = absolu(href, base);\n    if (!lien || nomDuSite(lien) !== hote) continue;\n    const chemin = new URL(lien).pathname;\n    if (motif ? !chemin.includes(motif) : chemin.length < 2) continue;\n    const titre = texteBrut(m[2]) || decoder(attributs(m[1]).title || '');\n    if (titre.length < (motif ? 10 : 25)) continue;\n    const cle = lien.split('#')[0];\n    if (vus.has(cle)) continue;\n    vus.add(cle);\n    liens.push({ titre, lien: cle, guid: '', date: null, extrait: '', contenu: '' });\n  }\n  return liens.slice(0, 100);\n}\n// ===== fin de la lecture des vitrines =====\n\n// ===== Extraction d'un article, robots.txt, proximité des titres =====\nfunction metas(html) {\n  const res = {};\n  for (const m of String(html).matchAll(/<meta\\b[^>]*>/gi)) {\n    const a = attributs(m[0]);\n    const cle = (a.property || a.name || a.itemprop || '').toLowerCase();\n    if (cle && a.content !== undefined && res[cle] === undefined) res[cle] = decoder(a.content);\n  }\n  return res;\n}\nfunction lienCanonique(html, base) {\n  for (const m of String(html).matchAll(/<link\\b[^>]*>/gi)) {\n    const a = attributs(m[0]);\n    if ((a.rel || '').toLowerCase().split(/\\s+/).includes('canonical') && a.href) return absolu(a.href, base);\n  }\n  return null;\n}\nfunction lireJsonLd(html) {\n  const res = { titre: '', date: null, texte: '' };\n  for (const m of String(html).matchAll(/<script\\b[^>]*type\\s*=\\s*[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n    let d;\n    try { d = JSON.parse(m[1].trim()); } catch (e) { continue; }\n    const liste = [].concat(d).flatMap((o) => (o && o['@graph'] ? [].concat(o['@graph']) : [o]));\n    for (const o of liste) {\n      if (!o || typeof o !== 'object') continue;\n      const types = [].concat(o['@type'] || []).join(' ');\n      if (!/Article|Report|BlogPosting|NewsArticle|Posting|Legislation/i.test(types)) continue;\n      res.titre = res.titre || texteBrut(o.headline || o.name || '');\n      res.date = res.date || lireDate(o.datePublished || o.dateCreated);\n      const corps = texteBrut(o.articleBody || o.text || '');\n      if (corps.length > res.texte.length) res.texte = corps;\n    }\n  }\n  return res;\n}\nfunction blocPrincipal(html) {\n  let h = String(html).replace(/<!--[\\s\\S]*?-->/g, ' ');\n  h = h.replace(/<(script|style|noscript|template|svg|iframe|form|button|select)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  h = h.replace(/<(nav|header|footer|aside)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  h = h.replace(/<(div|section|ul)\\b[^>]*(class|id)\\s*=\\s*[\"'][^\"']*(menu|breadcrumb|fil-ariane|share|partage|cookie|newsletter|related|pagination|sidebar)[^\"']*[\"'][^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ');\n  const articles = [...h.matchAll(/<article\\b[^>]*>([\\s\\S]*?)<\\/article>/gi)].map((m) => texteBrut(m[1]));\n  if (articles.length) return articles.sort((a, b) => b.length - a.length)[0];\n  const main = h.match(/<main\\b[^>]*>([\\s\\S]*?)<\\/main>/i) || h.match(/<[^>]+role\\s*=\\s*[\"']main[\"'][^>]*>([\\s\\S]*)/i);\n  if (main) return texteBrut(main[1]);\n  const corps = h.match(/<body\\b[^>]*>([\\s\\S]*?)(<\\/body>|$)/i);\n  return texteBrut(corps ? corps[1] : h);\n}\nconst MENTIONS_PAYANT = /(réservé aux abonnés|réservé à nos abonnés|article réservé|abonnez-vous pour|déjà abonné|pour lire la suite|contenu réservé|subscribers only|subscribe to read)/i;\nfunction extrairePage(html, base, seuil) {\n  const ld = lireJsonLd(html);\n  const m = metas(html);\n  const titreHtml = texteBrut((String(html).match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || '');\n  let texte = ld.texte;\n  if (texte.length < seuil) {\n    const bloc = blocPrincipal(html);\n    if (bloc.length > texte.length) texte = bloc;\n  }\n  return {\n    titre: couper(ld.titre || m['og:title'] || m['twitter:title'] || titreHtml, 300),\n    date: ld.date || lireDate(m['article:published_time'] || m['datepublished'] || m['dc.date'] || m['date']),\n    canonique: lienCanonique(html, base) || absolu(m['og:url'], base),\n    texte,\n    payant: texte.length < seuil && MENTIONS_PAYANT.test(texteBrut(html)),\n  };\n}\nfunction robotsAutorise(txt, chemin, agent) {\n  const groupes = [];\n  let courant = null;\n  let dernierEtaitAgent = false;\n  for (const brute of String(txt ?? '').split(/\\r?\\n/)) {\n    const ligne = brute.replace(/#.*$/, '').trim();\n    const m = ligne.match(/^([a-z-]+)\\s*:\\s*(.*)$/i);\n    if (!m) continue;\n    const cle = m[1].toLowerCase();\n    const val = m[2].trim();\n    if (cle === 'user-agent') {\n      if (!dernierEtaitAgent) { courant = { agents: [], regles: [] }; groupes.push(courant); }\n      courant.agents.push(val.toLowerCase());\n      dernierEtaitAgent = true;\n    } else {\n      dernierEtaitAgent = false;\n      if (courant && (cle === 'allow' || cle === 'disallow')) courant.regles.push({ permis: cle === 'allow', motif: val });\n    }\n  }\n  const nom = String(agent).toLowerCase().split('/')[0];\n  const groupe = groupes.find((g) => g.agents.some((a) => a !== '*' && nom.includes(a))) || groupes.find((g) => g.agents.includes('*'));\n  if (!groupe) return true;\n  let meilleur = null;\n  for (const r of groupe.regles) {\n    if (!r.motif) continue;\n    const re = new RegExp('^' + r.motif.replace(/[.+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\*/g, '.*').replace(/\\\\\\$$/, '$'));\n    if (re.test(chemin) && (!meilleur || r.motif.length > meilleur.motif.length || (r.motif.length === meilleur.motif.length && r.permis))) meilleur = r;\n  }\n  return !meilleur || meilleur.permis;\n}\nfunction titreNormalise(t) { return String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }\nfunction proximite(a, b) {\n  const paires = (s) => { const r = []; for (let i = 0; i < s.length - 1; i++) r.push(s.slice(i, i + 2)); return r; };\n  const x = paires(titreNormalise(a));\n  const y = paires(titreNormalise(b));\n  if (!x.length || !y.length) return 0;\n  const reste = [...y];\n  let communs = 0;\n  for (const g of x) { const i = reste.indexOf(g); if (i >= 0) { communs++; reste.splice(i, 1); } }\n  return Math.round((2 * communs / (x.length + y.length)) * 100) / 100;\n}\n// ===== fin de l'extraction =====\n\n// Choisit le texte à ranger : la page lue, sinon le contenu fourni par la voie d'entrée, sinon l'extrait.\nconst ctx = $('Une fiche à la fois').item.json;\nconst f = ctx.fiche;\nconst cx = ctx.config.extraction;\nconst seuil = cx.seuil_caracteres;\nconst j = $input.item.json;\nlet page = null;\nlet raison = '';\nif (typeof j.html === 'string') page = extrairePage(j.html, f.lien, seuil);\nelse if (typeof j.text === 'string' && !j.error) {\n  const texte = j.text.replace(/[ \\t ]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n  page = { titre: couper((j.info && j.info.Title) || '', 300), date: null, canonique: null, texte, payant: false, pdf: true };\n} else raison = j.raison || (j.error ? 'Lecture impossible : ' + message(j.error) : 'Lecture impossible');\nconst maintenant = Math.floor(Date.now() / 1000);\nconst origineVoie = f.voie === 'Lettre' ? 'Lettre' : ['Formulaire', 'Mail', 'Manuel'].includes(f.voie) ? 'Agent' : 'Flux';\nlet texte = '';\nlet origine = '';\nlet lu_le = null;\nif (page && page.texte.length >= seuil) { texte = page.texte; origine = 'Page'; lu_le = maintenant; }\nelse {\n  if (page && !raison) raison = page.payant ? 'Article payant' : 'Texte de la page trop court (' + page.texte.length + ' caractères)';\n  if ((f.contenu || '').length >= seuil) { texte = f.contenu; origine = origineVoie; }\n  else if (f.extrait) { texte = f.extrait; origine = origineVoie; }\n}\nconst suivi = ctx.config.dedoublonnage.parametres_suivi;\nconst canonique = page && page.canonique ? normaliserLien(page.canonique, suivi) : null;\nreturn { json: {\n  texte: couper(texte, cx.plafond_caracteres), origine, lu_le, payant: !!(page && page.payant),\n  titre: page ? page.titre : '', date: page ? page.date : null, pdf: !!(page && page.pdf),\n  canonique, filtre_canonique: JSON.stringify({ Lien: [canonique || '__aucun__'] }), raison,\n} };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "8ee0e764-9ee7-4e50-80f0-8ce4d72ef700",
+      "name": "Extraire",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "ce8f5cef-6235-4bfd-9d9b-a1b3ddeed602",
+              "leftValue": "={{ $json.texte }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e72c2d9e-c748-4425-b297-c28a77c48300",
+      "name": "Texte à ranger ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Fiches à lire').first().json.reglages.grist }}/api/docs/{{ $('Fiches à lire').first().json.reglages.doc }}/tables/Textes/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ records: [{ require: { Fiche: $('Une fiche à la fois').item.json.fiche.fiche_id }, fields: { Texte: $json.texte, Origine: $json.origine, Lu_le: $json.lu_le, Article_payant: $json.payant } }] }) }}"
+      },
+      "id": "7b3f5f35-546f-4a59-98a3-f3a0608f896d",
+      "name": "Ranger le texte",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        420
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Fiches à lire').first().json.reglages.grist }}/api/docs/{{ $('Fiches à lire').first().json.reglages.doc }}/tables/Liens_vus/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter",
+              "value": "={{ $('Extraire').item.json.filtre_canonique }}"
+            }
+          ]
+        }
+      },
+      "id": "9952dc61-75d8-4d53-a9b6-05d9b198cdbe",
+      "name": "Chercher le lien canonique",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        500
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Complète la fiche (titre, date, type, doublon par lien canonique) et note le lien canonique dans la mémoire.\nconst ctx = $('Une fiche à la fois').item.json;\nconst f = ctx.fiche;\nconst x = $('Extraire').item.json;\nconst r = $input.item.json;\nconst maintenant = Math.floor(Date.now() / 1000);\nconst maj = { A_traiter: false };\nif (x.titre && (!f.titre || /^Sans titre/.test(f.titre))) maj.Titre = x.titre;\nif (x.date && !f.date_publication) maj.Date_publication = jourParis(x.date);\nif (x.pdf && (!f.type_media || f.type_media === 'Article')) maj.Type_media = 'Rapport';\nconst actions = [];\nconst lienFiche = normaliserLien(f.lien, ctx.config.dedoublonnage.parametres_suivi);\nif (x.canonique && x.canonique !== lienFiche && !r.error) {\n  const connu = (r.records || [])[0];\n  if (connu && connu.fields.Fiche && connu.fields.Fiche !== f.fiche_id) maj.Canonique_de = connu.fields.Fiche;\n  else if (!connu) actions.push(['AddRecord', 'Liens_vus', null, { Identifiant: x.canonique, Lien: x.canonique, Source: f.source || 0, Vu_le: maintenant, Suite: 'Fiche créée', Fiche: f.fiche_id }]);\n}\nactions.unshift(['UpdateRecord', 'Fiches_veille', f.fiche_id, maj]);\nreturn { json: { actions, fiche: f.fiche_id, origine: x.origine, raison: x.raison } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "04bd44b4-4799-4230-a176-e643bafbfcd3",
+      "name": "Compléter la fiche",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Fiches à lire').first().json.reglages.grist }}/api/docs/{{ $('Fiches à lire').first().json.reglages.doc }}/apply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.actions) }}"
+      },
+      "id": "05c2c845-963e-4915-86f2-c101abebf553",
+      "name": "Mettre à jour la fiche",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        500
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Grist veille"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Outils communs (recopiés dans chaque nœud Code qui en a besoin) =====\nconst ENTITES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—', eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ucirc: 'û', ugrave: 'ù', icirc: 'î', iuml: 'ï', oelig: 'œ', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê', Agrave: 'À', Ccedil: 'Ç', deg: '°', euro: '€', shy: '', middot: '·', copy: '©' };\nfunction decoder(t) {\n  return String(t ?? '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, c) => {\n    if (c[0] === '#') {\n      const n = c[1].toLowerCase() === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);\n      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;\n    }\n    return ENTITES[c] ?? m;\n  });\n}\nfunction sansCdata(t) { return String(t ?? '').replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1'); }\nfunction texteBrut(html) {\n  let t = String(html ?? '');\n  t = t.replace(/<!--[\\s\\S]*?-->/g, ' ');\n  t = t.replace(/<(script|style|noscript|template|svg)\\b[\\s\\S]*?<\\/\\1>/gi, ' ');\n  t = t.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li\\b[^>]*>/gi, '\\n- ');\n  t = t.replace(/<\\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\\n');\n  t = t.replace(/<[^>]+>/g, ' ');\n  t = decoder(t);\n  return t.replace(/[ \\t \\r]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n}\nfunction couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }\nfunction normaliserLien(brut, suivi) {\n  let u;\n  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }\n  if (!/^https?:$/.test(u.protocol)) return null;\n  const hote = u.hostname.toLowerCase().replace(/^www\\./, '');\n  const params = [...u.searchParams.entries()].filter(([nom]) => {\n    const n = nom.toLowerCase();\n    return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));\n  });\n  const chemin = u.pathname.replace(/\\/+$/, '');\n  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';\n  return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;\n}\nfunction absolu(href, base) {\n  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }\n}\n// Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur\nfunction lireDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  const ms = typeof v === 'number' ? (v > 1e12 ? v : v * 1000) : Date.parse(String(v).trim());\n  if (!Number.isFinite(ms)) return null;\n  if (ms > Date.now() + 3600 * 1000) return null;\n  return Math.floor(ms / 1000);\n}\n// Colonne Date de Grist : minuit UTC du jour, compté à l'heure de Paris\nfunction jourParis(sec) {\n  if (!sec) return null;\n  const s = new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });\n  return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 1000;\n}\nfunction dateLisible(sec) {\n  return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });\n}\nfunction nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\\./, ''); } catch (e) { return ''; } }\nfunction message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }\n// ===== fin des outils communs =====\n\n// Résultat d'une fiche, renvoyé à la boucle.\nconst c = $('Compléter la fiche').item.json;\nconst r = $input.item.json;\nreturn { json: { fiche: c.fiche, origine: c.origine, raison: c.raison, erreur_ecriture: r.error ? message(r.error) : '' } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "0f39cc5b-2728-4204-ac24-e511b562ee47",
+      "name": "Fiche traitée",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Appel depuis W1": {
+      "main": [
+        [
+          {
+            "node": "Fiches à lire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fiches à lire": {
+      "main": [
+        [
+          {
+            "node": "Une fiche à la fois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Une fiche à la fois": {
+      "main": [
+        [
+          {
+            "node": "Bilan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire robots.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire robots.txt": {
+      "main": [
+        [
+          {
+            "node": "Robots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Robots": {
+      "main": [
+        [
+          {
+            "node": "Lecture autorisée ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lecture autorisée ?": {
+      "main": [
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extraire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause": {
+      "main": [
+        [
+          {
+            "node": "Lire l'article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire l'article": {
+      "main": [
+        [
+          {
+            "node": "Type de document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Type de document": {
+      "main": [
+        [
+          {
+            "node": "PDF ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF ?": {
+      "main": [
+        [
+          {
+            "node": "Lire le PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Page web ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page web ?": {
+      "main": [
+        [
+          {
+            "node": "Lire la page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extraire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire le PDF": {
+      "main": [
+        [
+          {
+            "node": "Extraire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire la page": {
+      "main": [
+        [
+          {
+            "node": "Extraire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire": {
+      "main": [
+        [
+          {
+            "node": "Texte à ranger ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Texte à ranger ?": {
+      "main": [
+        [
+          {
+            "node": "Ranger le texte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chercher le lien canonique",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ranger le texte": {
+      "main": [
+        [
+          {
+            "node": "Chercher le lien canonique",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chercher le lien canonique": {
+      "main": [
+        [
+          {
+            "node": "Compléter la fiche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compléter la fiche": {
+      "main": [
+        [
+          {
+            "node": "Mettre à jour la fiche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mettre à jour la fiche": {
+      "main": [
+        [
+          {
+            "node": "Fiche traitée",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fiche traitée": {
+      "main": [
+        [
+          {
+            "node": "Une fiche à la fois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

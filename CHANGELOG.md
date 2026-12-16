@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Administration 0.1.0-alpha.1 (16/12/2026)
+
+- Widget d'administration : plan d'installation du modèle v0.4.1 (17 tables, 199 colonnes, déclencheurs, listes de
+  choix, références affichées par leur nom, 18 clés de Config), pages Liseuse et Administration, 70 règles d'accès
+  avec sauvegarde et restauration, lignes Utilisateurs, contrôles des données de démarrage, éditeur de Config.
+- Méthodes reprises de l'administration de PRISME : recalcDeps posé sur la métadonnée de la colonne, règles écrites
+  dans _grist_ACLResources et _grist_ACLRules, page créée par CreateViewSection.
+
 ## 0.1.0-alpha.1 (16/12/2026)
 
 Première version, pour le modèle de données v0.4.1.

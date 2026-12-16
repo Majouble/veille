@@ -1,7 +1,7 @@
 # Outil de veille du bureau
 
-Deux parties : la **liseuse**, widget personnalisé Grist (dossiers `liseuse/` et `commun/`), et les **workflows n8n** de
-collecte (dossier `n8n/`). Les spécifications fonctionnelles font foi :
+Trois parties : la **liseuse** et l'**administration**, widgets personnalisés Grist (dossiers `liseuse/`,
+`administration/` et `commun/`), et les **workflows n8n** de collecte (dossier `n8n/`). Les spécifications fonctionnelles font foi :
 https://claude.ai/artifact/SR1kYvme4NQMNeHj8d3xXx (sections « Automatisations », « Installer W1 et W1a »,
 « Installer la liseuse », « Jeux de test »).
 
@@ -64,6 +64,23 @@ node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 29 véri
 
 Propositions d'Albert dans le volet de qualification (P2), dépôt d'une photo ou d'un document (P3), comparaison côte à
 côte d'un doublon (un lien ouvre l'autre fiche).
+
+## Administration
+
+Widget personnalisé (dossier `administration/`), réservé aux propriétaires. Dans un document Grist **vide** :
+ajouter une page avec un widget personnalisé à l'adresse `https://majouble.github.io/veille/administration/`, en
+accès complet au document, puis suivre les onglets.
+
+| Onglet | Ce qu'il fait |
+| --- | --- |
+| Installation | Plan d'installation comparé au modèle v0.4.1 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
+| Accès | Les 70 règles des spécifications et l'attribut « Agent », mémo « Veille — … » ; sauvegarde préalable dans Config (clé `acces`) et restauration. |
+| Équipe et contrôles | Crée les lignes Utilisateurs manquantes ; contrôles des données de démarrage (source sans axe, site en double, axe sans suppléant actif…). |
+| Réglages | Les 18 clés de Config, format vérifié avant l'enregistrement ; publics et natures mettent à jour les listes de choix. |
+
+Tests : `node tests/administration.test.js` (27 vérifications sur un faux document vide) et
+`node -e "process.stdout.write(JSON.stringify(require('./administration/schema.js')))" > /tmp/schema.json && python3 tests/schema.test.py /tmp/schema.json`
+(syntaxe Python des 60 formules, conditions des règles et colonnes qu'elles citent : 524 vérifications).
 
 ## Workflows n8n
 

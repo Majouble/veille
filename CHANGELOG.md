@@ -4,6 +4,8 @@
 
 - Correction : n8n ne fournit pas `URL` dans ses nœuds Code. Toute adresse y était jugée invalide : aucune source relevée
   par W1, aucune source découverte par W2, « Pas de lien à lire » dans W1a. La classe `Adresse` (`n8n/code/outils.js`) le remplace.
+- Correction : le texte des réponses HTTP est rangé dans le champ `body`, où les nœuds Code le lisent (n8n le met par défaut
+  dans `data`). Sans cela, aucun flux n'était lisible et les robots.txt étaient ignorés.
 - Les tests exécutent désormais les nœuds dans un contexte isolé qui n'offre que ce que n8n fournit (`n8n/tests/bac.js`).
 - Les trois workflows sont à réimporter.
 

@@ -1,6 +1,6 @@
 // W2 · Découverte : fonctions et nœuds Code simulés sur des sites fictifs
 const fs = require('fs');
-const { fonction } = require('./bac.js');
+const { fonction, reponseTexte } = require('./bac.js');
 const W2 = JSON.parse(fs.readFileSync(__dirname + '/../W2_Decouverte_des_sources.json'));
 const sorties = {};
 function run(nom, entree) {
@@ -25,9 +25,9 @@ eq(choisies.map((c) => c.json.source.id), [1, 4, 6], 'sources choisies');
 eq(choisies[0].json.source.robots, 'https://a.fr/robots.txt', 'robots.txt');
 const scenario = (site, robots, accueil, reponses) => {
   sorties['Une source à la fois'] = [{ json: { reglages: sorties['Réglages'][0].json.reglages, source: { id: 9, nom: 'Test', site, robots: site + '/robots.txt' } } }];
-  sorties['Lire robots.txt'] = [{ json: robots === null ? { error: { message: '404' } } : { body: robots } }];
-  const cands = run("Analyser l'accueil", [{ json: accueil === null ? { error: { message: 'getaddrinfo ENOTFOUND' } } : { body: accueil } }]);
-  const rep = cands.map((c) => ({ json: reponses[c.json.url] !== undefined ? { body: reponses[c.json.url] } : { error: { message: '404 Not Found' } } }));
+  sorties['Lire robots.txt'] = [robots === null ? { json: { error: { message: '404' } } } : reponseTexte(W2, 'Lire robots.txt', robots)];
+  const cands = run("Analyser l'accueil", [accueil === null ? { json: { error: { message: 'getaddrinfo ENOTFOUND' } } } : reponseTexte(W2, "Lire l'accueil", accueil)]);
+  const rep = cands.map((c) => (reponses[c.json.url] !== undefined ? reponseTexte(W2, 'Essayer les adresses', reponses[c.json.url]) : { json: { error: { message: '404 Not Found' } } }));
   return { cands: cands.map((c) => c.json.url), champs: run('Choisir le mode', rep)[0].json.actions[0][3] };
 };
 const flux = (n) => `<rss><channel>${Array.from({ length: n }, (_, i) => `<item><title>Article ${i + 1}</title><link>https://a.fr/actu/${i}</link></item>`).join('')}</channel></rss>`;

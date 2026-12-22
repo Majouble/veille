@@ -17,4 +17,12 @@ function fonction(parametres, corps) {
   vm.runInContext(VERROUS, contexte);
   return vm.runInContext(`(function (${parametres.join(', ')}) {\n${corps}\n})`, contexte);
 }
-module.exports = { fonction };
+// Sortie d'un nœud HTTP Request (v4) qui a reçu ce texte, selon ses réglages : le corps va dans le champ
+// « outputPropertyName », ou « data » s'il n'est pas réglé.
+function reponseTexte(workflow, nom, corps) {
+  const r = workflow.nodes.find((n) => n.name === nom).parameters.options.response.response;
+  if (r.responseFormat !== 'text') throw new Error(nom + " n'attend pas du texte");
+  const champ = r.outputPropertyName || 'data';
+  return { json: r.fullResponse ? { [champ]: corps, headers: {}, statusCode: 200, statusMessage: 'OK' } : { [champ]: corps } };
+}
+module.exports = { fonction, reponseTexte };

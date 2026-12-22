@@ -46,7 +46,8 @@ def grist(methode, chemin, base, corps=None, requete=None, retry=False):
 
 def site(url, agent, fichier=False, delai=20000):
     fmt = {'fullResponse': True, 'responseFormat': 'file' if fichier else 'text'}
-    if fichier: fmt['outputPropertyName'] = 'data'
+    # sans ce réglage, n8n range le texte de la réponse dans « data » ; les nœuds Code le lisent dans « body »
+    fmt['outputPropertyName'] = 'data' if fichier else 'body'
     return {'method': 'GET', 'url': url, 'sendHeaders': True,
             'headerParameters': {'parameters': [{'name': 'User-Agent', 'value': agent},
                                                 {'name': 'Accept', 'value': 'text/html,application/xhtml+xml,application/xml,application/rss+xml,application/atom+xml,application/pdf;q=0.9,*/*;q=0.8'}]},

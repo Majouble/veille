@@ -1,5 +1,5 @@
 const fs = require('fs');
-const { fonction } = require('./bac.js');
+const { fonction, reponseTexte } = require('./bac.js');
 const W1 = JSON.parse(fs.readFileSync('../W1_Collecte.json'));
 const W1A = JSON.parse(fs.readFileSync('../W1a_Lecture_des_articles.json'));
 const noeud = (wf, nom) => wf.nodes.find((n) => n.name === nom);
@@ -46,7 +46,7 @@ const rss = `<rss><channel><item><title>Crues : les écoles de la Somme fermées
 <item><title>Article déjà connu</title><link>https://a.fr/actu/2</link><guid>a-2</guid><pubDate>${new Date((now - 7200) * 1000).toUTCString()}</pubDate></item>
 <item><title>Vieil article jamais vu</title><link>https://a.fr/actu/3</link><pubDate>${new Date((now - 20 * 86400) * 1000).toUTCString()}</pubDate></item>
 <item><title>Rapport sans date</title><link>https://a.fr/doc/rapport.pdf</link></item></channel></rss>`;
-run(W1, "Plan d'index ?", [{ json: { body: rss, statusCode: 200, headers: {} } }]);
+run(W1, "Plan d'index ?", [reponseTexte(W1, 'Relever la vitrine', rss)]);
 const v = run(W1, 'Lire la vitrine', sorties["Plan d'index ?"]);
 eq(v[0].json.elements.map((e) => e.identifiant), ['a-1', 'a-2', 'https://a.fr/actu/3', 'https://a.fr/doc/rapport.pdf'], 'éléments');
 const req = run(W1, 'Préparer la recherche', v);
@@ -93,7 +93,7 @@ eq(ts[0].json.lecture.map((f) => f.fiche_id), [300, 302, 304], 'lecture signalem
 const fl = run(W1A, 'Fiches à lire', [{ json: { fiches: [{ fiche_id: 901, lien: 'https://a.fr/actu/1?utm_source=rss', titre: 'Sans titre (a.fr)', extrait: 'Résumé 1', voie: 'Flux', source: 10, date_publication: null, type_media: 'Article', contenu: '' }], config: cfg.config, reglages: cfg.reglages } }]);
 eq(fl[0].json.fiche.robots, 'https://a.fr/robots.txt', 'robots.txt');
 sorties['Une fiche à la fois'] = fl;
-eq(run(W1A, 'Robots', [{ json: { body: 'User-agent: *\nDisallow: /actu/', statusCode: 200 } }])[0].json.autorise, false, 'robots interdit');
+eq(run(W1A, 'Robots', [reponseTexte(W1A, 'Lire robots.txt', 'User-agent: *\nDisallow: /actu/')])[0].json.autorise, false, 'robots interdit');
 eq(run(W1A, 'Robots', [{ json: { error: { message: '404' } } }])[0].json.autorise, true, 'robots absent');
 eq(run(W1A, 'Type de document', [{ json: { headers: { 'content-type': 'text/html; charset=utf-8' }, statusCode: 200 }, binary: { data: { mimeType: 'text/html' } } }])[0].json.type, 'html', 'type html');
 eq(run(W1A, 'Type de document', [{ json: { error: { message: 'timeout' } } }])[0].json.type, 'echec', 'type échec');

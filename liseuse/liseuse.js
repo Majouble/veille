@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.11 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.12 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -29,6 +29,7 @@
     saisie: false, // une saisie est en cours dans la fiche ouverte : ne pas la redessiner
     jeton: null, // { token, baseUrl, le }
     minuteur: null,
+    texte: null, // { id, html } : texte déjà affiché, repris sans attente quand la fiche se redessine
     email: null, // promesse de l'adresse de la personne connectée, quand il a fallu la demander à Grist
   };
 
@@ -168,13 +169,20 @@
 
   function compterFiltres() {
     const n = Object.entries(etatLiseuse.filtres).filter(([k, v]) => !["recherche", "periode"].includes(k) && v).length;
-    $("bouton-filtres").textContent = n ? `Filtres (${n})` : "Filtres";
+    const periode = M.VALEURS.periodes.find((p) => String(p.jours) === String(etatLiseuse.filtres.periode));
+    $("bouton-filtres").textContent = `Filtres${n ? ` (${n})` : ""}${periode ? " · " + periode.libelle : ""}`;
+    $("bouton-filtres").classList.toggle("actif", n > 0);
   }
 
   /* ---------- Fil de cartes, en défilement continu ---------- */
   function dateFiche(f) {
     if (f.datePublication) return new Date(f.datePublication * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
     return f.collecteLe ? dates.date(f.collecteLe, { day: "numeric", month: "short", year: "numeric" }) : "";
+  }
+  // Une couleur par axe, selon son rang dans la table Axes (huit teintes, puis on recommence) ; le nom reste toujours écrit
+  function classeAxe(f) {
+    const rang = etatLiseuse.modele.axes.findIndex((a) => a.id === (f.axe || f.axePressenti));
+    return rang < 0 ? "axe-aucun" : "axe-" + (rang % 8);
   }
   function pucesFiche(f) {
     const p = [];
@@ -184,23 +192,24 @@
       else if (M.aDemandeConfirmation(u, f)) p.push('<span class="puce en-cours">Votre demande de confirmation est en cours</span>');
       else if (M.attendConfirmation(u, f)) p.push('<span class="puce en-cours">En attente de confirmation</span>');
       else p.push('<span class="puce confirmation">À confirmer par vous</span>');
-      if (f.nomAxe) p.push(`<span class="puce grise">Axe pressenti : ${esc(f.nomAxe)}</span>`);
+      if (f.nomAxe) p.push(`<span class="puce axe pressenti ${classeAxe(f)}">Axe pressenti : ${esc(f.nomAxe)}</span>`);
     } else {
-      if (f.nomAxe) p.push(`<span class="puce">${esc(f.nomAxe)}</span>`);
+      if (f.statut === S.retenu) p.push('<span class="puce retenue">Retenue</span>');
+      if (f.nomAxe) p.push(`<span class="puce axe ${classeAxe(f)}">${esc(f.nomAxe)}</span>`);
+      if (f.interet === M.VALEURS.interets[2]) p.push('<span class="puce fort">★ Intérêt fort</span>');
       if (f.nature) p.push(`<span class="puce grise">${esc(f.nature)}</span>`);
       if (f.statut === S.archive) p.push('<span class="puce grise">Archivée</span>');
     }
     if (f.doublonDe) p.push('<span class="puce attente">Doublon</span>');
     else if (f.procheDe) p.push('<span class="puce grise">Proche d\'une autre fiche</span>');
-    if (f.texteDisponible) p.push('<span class="puce grise">Texte disponible</span>');
     return `<div class="puces">${p.join("")}</div>`;
   }
   function carteHtml(f) {
     const apercu = f.statut !== S.aQualifier && f.resume ? f.resume : f.extrait || f.pourquoi;
-    const classes = ["carte", f.confirmation ? (M.attendConfirmation(etatLiseuse.modele.utilisateur, f) ? "en-cours" : "a-confirmer") : "", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
+    const classes = ["carte", classeAxe(f), f.confirmation ? (M.attendConfirmation(etatLiseuse.modele.utilisateur, f) ? "en-cours" : "a-confirmer") : "", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
     return `<li class="${classes}" data-fiche="${f.id}" tabindex="0" aria-label="${esc(f.titre)}${f.lecture ? "" : ", non lue"}">
       <h3>${esc(f.titre)}</h3>
-      <div class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f)].filter(Boolean).join(" · "))}</div>
+      <div class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f), f.texteDisponible ? "texte disponible" : ""].filter(Boolean).join(" · "))}</div>
       ${apercu ? `<p class="apercu">${esc(apercu)}</p>` : ""}
       ${pucesFiche(f)}</li>`;
   }
@@ -278,29 +287,42 @@
     const d = M.droits(m.utilisateur, f);
     const l = f.lecture || {};
     const zone = $("detail");
+    const memeFiche = !zone.hidden && zone.dataset.fiche === String(f.id);
+    // redessinée après un geste, la fiche reste où on la lisait (selon la largeur, c'est la fiche ou chaque colonne qui défile)
+    const defilants = () => [zone, zone.querySelector(".lecture"), zone.querySelector(".qualification")];
+    const hauteurs = defilants().map((e) => (memeFiche && e ? e.scrollTop : 0));
+    const retenue = f.statut !== S.aQualifier;
     zone.hidden = false;
-    zone.innerHTML = `
-      <button type="button" class="retour secondaire" data-geste="fermer">← Retour au fil</button>
-      ${pucesFiche(f)}
-      <h2>${esc(f.titre)}</h2>
-      <p class="meta">${esc([f.source ? f.source.nom : "Hors source suivie", f.typeMedia, dateFiche(f), f.voie ? "entrée : " + f.voie : ""].filter(Boolean).join(" · "))}</p>
-      <div class="actions barre-bas">
-        ${f.lien ? `<a class="bouton" href="${esc(f.lien)}" target="_blank" rel="noopener noreferrer">Lire l'article sur le site</a>` : ""}
+    zone.dataset.fiche = f.id;
+    zone.innerHTML = `<div class="fiche">
+      <header class="tete-fiche ${classeAxe(f)}">
+        <button type="button" class="retour secondaire" data-geste="fermer">← Retour au fil</button>
+        ${pucesFiche(f)}
+        <h2>${esc(f.titre)}</h2>
+        <p class="meta">${esc([f.source ? f.source.nom : "Hors source suivie", f.typeMedia, dateFiche(f), f.voie ? "entrée : " + f.voie : ""].filter(Boolean).join(" · "))}</p>
+      </header>
+      <div class="actions barre-fiche">
+        ${d.qualifier ? `<button type="button" class="principal vers-qualification" data-geste="aller-qualification">${retenue ? "Voir la qualification" : "Qualifier"} ↓</button>` : ""}
+        ${f.lien ? `<a class="bouton" href="${esc(f.lien)}" target="_blank" rel="noopener noreferrer">Lire sur le site ↗</a>` : ""}
         <button type="button" data-geste="favori" aria-pressed="${!!l.favori}">${l.favori ? "★ Favori" : "☆ Favori"}</button>
         <button type="button" data-geste="proposer" aria-pressed="${!!l.propose}">Proposer pour la newsletter</button>
-        ${d.relancer ? '<button type="button" class="secondaire" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}
       </div>
-      ${d.qualifier ? qualificationHtml(f) : ""}
-      ${f.statut !== S.aQualifier && (f.resume || f.commentaire) ? `<section><h3>Résumé</h3><p>${esc(f.resume)}</p>
-        ${f.commentaire ? `<h3>Commentaire d'analyste</h3><p>${esc(f.commentaire)}</p>` : ""}
-        ${f.libellesTags.length ? `<p class="meta">Tags : ${esc(f.libellesTags.join(", "))}</p>` : ""}
-        ${f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}</section>` : ""}
-      ${f.pourquoi ? `<section><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
-      <section><h3>Texte</h3><div class="texte" id="texte-integral"><p class="meta">Lecture du texte…</p></div></section>
-      <section><h3>Ma note personnelle</h3>
-        <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
-        <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>`;
-    zone.scrollTop = 0;
+      <div class="corps${d.qualifier ? " avec-qualification" : ""}">
+        <div class="lecture">
+          ${f.pourquoi ? `<section class="encart pourquoi"><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
+          ${retenue && f.resume ? `<section class="encart resume"><h3>Résumé</h3><p>${esc(f.resume)}</p></section>` : ""}
+          ${retenue && f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste</h3><p>${esc(f.commentaire)}</p></section>` : ""}
+          ${retenue && f.libellesTags.length ? `<p class="meta">Tags : ${esc(f.libellesTags.join(", "))}</p>` : ""}
+          ${retenue && f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}
+          <section><h3>Texte</h3><div class="texte" id="texte-integral">${memeFiche && etatLiseuse.texte && etatLiseuse.texte.id === f.id ? etatLiseuse.texte.html : '<p class="meta">Lecture du texte…</p>'}</div>
+            ${d.relancer ? '<button type="button" class="lien" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}</section>
+          <section class="encart note"><h3>Ma note personnelle</h3>
+            <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
+            <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>
+        </div>
+        ${d.qualifier ? qualificationHtml(f) : ""}
+      </div></div>`;
+    defilants().forEach((e, i) => e && (e.scrollTop = hauteurs[i]));
     montrerDemande();
     afficherTexte(f);
   }
@@ -323,8 +345,10 @@
       if (!z) return;
       if (!t || !t.Texte) return repli("Texte indisponible.");
       const origine = { Page: "lu sur la page de l'article", Flux: "fourni par le flux de la source", Lettre: "tiré de la lettre d'information", Agent: "collé par l'agent qui l'a signalé" }[t.Origine] || "";
-      z.innerHTML = (origine ? `<p class="meta">Texte ${esc(origine)}${t.Article_payant ? " · article payant" : ""}</p>` : "") +
+      const html = (origine ? `<p class="meta">Texte ${esc(origine)}${t.Article_payant ? " · article payant" : ""}</p>` : "") +
         String(t.Texte).split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+      etatLiseuse.texte = { id: f.id, html };
+      if (z.innerHTML !== html) z.innerHTML = html;
     } catch (erreur) {
       console.error(erreur);
       repli("Lecture du texte impossible (" + erreur.message + ").");
@@ -367,11 +391,11 @@
         <div class="actions"><input id="q-nouveau-tag" placeholder="Proposer un tag" aria-label="Proposer un tag"><button type="button" class="secondaire" data-geste="proposer-tag">Proposer</button></div></fieldset>
       ${champ("resume", "Résumé", `<textarea id="q-resume" rows="3">${esc(f.resume || "")}</textarea>`)}
       ${champ("commentaire", "Commentaire d'analyste (le « et alors ? » pour nos publics)", `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
-      ${attente ? "" : `<div class="actions">
-        <button type="button" class="principal" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : aConfirmer ? "Confirmer et retenir" : "Retenir"}</button>
+      ${attente ? "" : `<div class="actions decision">
+        <button type="button" class="retenir" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : aConfirmer ? "Confirmer et retenir" : "Retenir"}</button>
         <span class="espace"></span>
         <select id="q-motif" aria-label="Motif du rejet">${options(V.motifsRejet.map((v) => [v, v]), f.doublonDe ? "Doublon" : "", "Motif du rejet…")}</select>
-        <button type="button" data-geste="rejeter">Rejeter</button>
+        <button type="button" class="rejeter" data-geste="rejeter">Rejeter</button>
       </div>`}
       ${m.confirmationInstallee && f.statut === S.aQualifier && !aConfirmer ? `<p class="meta" id="q-referent" hidden>Vous êtes le référent de cet axe : retenez ou rejetez directement, sans demander confirmation.</p>
         <div class="actions" id="q-demande"><input id="q-question" value="${esc(f.questionConfirmation)}" placeholder="Question au référent (facultative)" aria-label="Question au référent de l'axe (facultative)">
@@ -426,6 +450,7 @@
   async function geste(nom, f, bouton) {
     switch (nom) {
       case "fermer": return fermer();
+      case "aller-qualification": return $("qualification").scrollIntoView({ block: "start" });
       case "favori": return ecrire([M.actionLecture(f, { favori: !(f.lecture && f.lecture.favori) })], f.lecture && f.lecture.favori ? "Retirée des favoris." : "Ajoutée aux favoris.");
       case "proposer": return ecrire([M.actionLecture(f, { propose: !(f.lecture && f.lecture.propose) })], f.lecture && f.lecture.propose ? "Proposition retirée." : "Proposée à l'animateur pour la newsletter.");
       case "note": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { note: $("note").value.trim() })], "Note enregistrée : vous seul la voyez.");
@@ -538,8 +563,8 @@
     $("bouton-signaler").addEventListener("click", ouvrirSignalement);
     $("bouton-sujets").addEventListener("click", ouvrirSujets);
     $("bouton-filtres").addEventListener("click", (e) => {
-      const ouverts = document.querySelector(".barre").classList.toggle("filtres-ouverts");
-      e.currentTarget.setAttribute("aria-expanded", String(ouverts));
+      $("filtres").hidden = !$("filtres").hidden;
+      e.currentTarget.setAttribute("aria-expanded", String(!$("filtres").hidden));
     });
     let minuteurRecherche = null;
     $("recherche").addEventListener("input", (e) => {

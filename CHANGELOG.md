@@ -1,5 +1,14 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.12 (22/12/2026)
+
+- On lit avant de qualifier. Écran large : lecture à gauche, qualification à droite, « Retenir » et « Rejeter » toujours visibles.
+  Écran étroit ou téléphone : qualification sous le texte, atteinte par le bouton « Qualifier » de la barre qui reste à l'écran.
+- Couleurs : une teinte par axe (liseré des cartes, pastille, haut de la fiche), pastilles « Retenue » et « Intérêt fort »,
+  encadrés de couleur pour le « Pourquoi », le résumé, le commentaire et la note, bandeau bleu. Thèmes clair et sombre.
+- Onglets et recherche sur une seule ligne, filtres repliés derrière un bouton qui annonce la période et le nombre de filtres.
+- Après un geste (favori, confirmation…), la fiche reste à l'endroit où on la lisait.
+
 ## Workflows n8n W1, W1a et W2 (22/12/2026)
 
 - Correction : n8n ne fournit pas `URL` dans ses nœuds Code. Toute adresse y était jugée invalide : aucune source relevée

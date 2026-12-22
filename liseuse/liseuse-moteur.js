@@ -5,7 +5,7 @@
    connectée, filtres et recherche, contrôles avant écriture, actions Grist à envoyer. Testé seul (tests/moteur.test.js).
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
-     lireConfig, emailConnecte, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires,
+     lireConfig, emailConnecte, preparer, droits, fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires,
      actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi.
    Utilise : rien (fonctions pures).
    ===================================================================== */
@@ -216,6 +216,23 @@
   }
 
   // RG-19 : le texte intégral s'affiche selon veille.texte_integral
+  // Texte récupéré sur une page : sans les puces vides ni les liens de partage qui l'entourent
+  const LIEN_DE_PARTAGE = /^(envoyer (à un ami|par (mail|e-mail|courriel))|partager( (cette page|cet article|l['’]article|la page))?( (sur|par|via) .{1,30})?|imprimer( (la|cette) page| l['’]article)?|copier le lien)$/i;
+  function nettoyerTexte(texte) {
+    return String(texte || "").split("\n").filter((l) => {
+      const nu = l.replace(/^[\s\-–•·*|]+/, "").trim();
+      return !l.trim() || (nu && !LIEN_DE_PARTAGE.test(nu));
+    }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  // À défaut de résumé et d'extrait : les premiers vrais paragraphes du texte (ni titre, ni date, ni légende)
+  function debutDuTexte(texte, max = 700) {
+    let debut = "";
+    for (const p of nettoyerTexte(texte).split(/\n+/).map((l) => l.trim()).filter((l) => l.length >= 100)) {
+      if (debut && debut.length + p.length > max) break;
+      debut += (debut ? "\n" : "") + p;
+    }
+    return debut.length > max ? debut.slice(0, max).replace(/\s+\S*$/, "") + "…" : debut;
+  }
   function texteAffichable(config, fiche) {
     const s = fiche.source;
     if (config.texte_integral === "cfc") return !!(s && s.couvertCfc);
@@ -294,7 +311,7 @@
 
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
-    fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
+    fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
     aDemandeConfirmation,
   };

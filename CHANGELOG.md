@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.13 (22/12/2026)
+
+- Au centre de la fiche : le résumé de l'équipe, sinon l'extrait reçu, sinon le début du texte récupéré. Le texte complet, qui
+  perd la mise en page du site, est replié ; « Lire sur le site » devient le bouton principal.
+- Le texte récupéré s'affiche sans les puces vides ni les liens de partage. Le texte rangé dans Textes n'est pas modifié.
+- Qualification : le résumé vient juste après l'axe.
+
 ## Liseuse 0.1.0-alpha.12 (22/12/2026)
 
 - On lit avant de qualifier. Écran large : lecture à gauche, qualification à droite, « Retenir » et « Rejeter » toujours visibles.

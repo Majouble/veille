@@ -56,4 +56,9 @@ eq([moi.utilisateur.agent, moi.utilisateur.axesReferent, M.attendConfirmation(mo
 eq(M.emailConnecte(equipe, { id: [] }), '', 'aucune lecture : adresse inconnue');
 eq(M.preparer({ ...t, utilisateurs: equipe, lectures: { id: [] } }).utilisateur, null, 'adresse inconnue : personne au hasard');
 eq(M.preparer({ ...t, utilisateurs: equipe, lectures: { id: [] }, email: 'paul.durand@ex.fr' }).utilisateur.agent, 1, 'adresse donnée par Grist');
+// texte récupéré : bruit de la page retiré, début utile repris à défaut d'extrait
+const vrai = 'Les universités accueillent chaque année davantage d’étudiants, alors que leurs moyens progressent moins vite que leurs effectifs.';
+const page = 'Note thématique\n\n-\n\n- Envoyer à un ami\n\n- Partager cette page sur Facebook\n\nLe 27 novembre à 15h07\n\n' + vrai + '\n- Un vrai point';
+eq(M.nettoyerTexte(page), 'Note thématique\n\nLe 27 novembre à 15h07\n\n' + vrai + '\n- Un vrai point', 'texte nettoyé');
+eq([M.debutDuTexte(page), M.debutDuTexte(page, 40), M.debutDuTexte('Court')], [vrai, 'Les universités accueillent chaque…', ''], 'début du texte');
 console.log(ok, 'réussis,', ko, 'échecs');

@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.12 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.13 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -29,7 +29,8 @@
     saisie: false, // une saisie est en cours dans la fiche ouverte : ne pas la redessiner
     jeton: null, // { token, baseUrl, le }
     minuteur: null,
-    texte: null, // { id, html } : texte déjà affiché, repris sans attente quand la fiche se redessine
+    texte: null, // { id, brut, origine } : texte déjà lu, repris sans attente quand la fiche se redessine
+    texteDeplie: 0, // fiche dont le texte complet est déplié
     email: null, // promesse de l'adresse de la personne connectée, quand il a fallu la demander à Grist
   };
 
@@ -302,19 +303,20 @@
         <p class="meta">${esc([f.source ? f.source.nom : "Hors source suivie", f.typeMedia, dateFiche(f), f.voie ? "entrée : " + f.voie : ""].filter(Boolean).join(" · "))}</p>
       </header>
       <div class="actions barre-fiche">
-        ${d.qualifier ? `<button type="button" class="principal vers-qualification" data-geste="aller-qualification">${retenue ? "Voir la qualification" : "Qualifier"} ↓</button>` : ""}
-        ${f.lien ? `<a class="bouton" href="${esc(f.lien)}" target="_blank" rel="noopener noreferrer">Lire sur le site ↗</a>` : ""}
+        ${d.qualifier ? `<button type="button" class="vers-qualification" data-geste="aller-qualification">${retenue ? "Voir la qualification" : "Qualifier"} ↓</button>` : ""}
+        ${f.lien ? `<a class="bouton principal" href="${esc(f.lien)}" target="_blank" rel="noopener noreferrer">Lire sur le site ↗</a>` : ""}
         <button type="button" data-geste="favori" aria-pressed="${!!l.favori}">${l.favori ? "★ Favori" : "☆ Favori"}</button>
         <button type="button" data-geste="proposer" aria-pressed="${!!l.propose}">Proposer pour la newsletter</button>
       </div>
       <div class="corps${d.qualifier ? " avec-qualification" : ""}">
         <div class="lecture">
           ${f.pourquoi ? `<section class="encart pourquoi"><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
-          ${retenue && f.resume ? `<section class="encart resume"><h3>Résumé</h3><p>${esc(f.resume)}</p></section>` : ""}
+          ${essentielHtml(f)}
           ${retenue && f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste</h3><p>${esc(f.commentaire)}</p></section>` : ""}
           ${retenue && f.libellesTags.length ? `<p class="meta">Tags : ${esc(f.libellesTags.join(", "))}</p>` : ""}
           ${retenue && f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}
-          <section><h3>Texte</h3><div class="texte" id="texte-integral">${memeFiche && etatLiseuse.texte && etatLiseuse.texte.id === f.id ? etatLiseuse.texte.html : '<p class="meta">Lecture du texte…</p>'}</div>
+          <section><p class="meta" id="etat-texte"></p>
+            <details id="texte-complet"${etatLiseuse.texteDeplie === f.id ? " open" : ""} hidden><summary>Texte complet récupéré, sans sa mise en page</summary><div class="texte" id="texte-integral"></div></details>
             ${d.relancer ? '<button type="button" class="lien" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}</section>
           <section class="encart note"><h3>Ma note personnelle</h3>
             <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
@@ -326,32 +328,44 @@
     montrerDemande();
     afficherTexte(f);
   }
+  const paragraphes = (texte) => String(texte).split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${esc(l)}</p>`).join("");
+  // L'essentiel, au centre de la fiche : le résumé de l'équipe, sinon l'extrait reçu, sinon le début du texte (rempli par afficherTexte)
+  function essentielHtml(f) {
+    if (f.resume) return `<section class="encart resume essentiel"><h3>Résumé</h3>${paragraphes(f.resume)}</section>`;
+    if (f.extrait) return `<section class="encart extrait essentiel"><h3>Extrait</h3>${paragraphes(M.nettoyerTexte(f.extrait))}</section>`;
+    return '<section class="encart extrait essentiel" id="debut-texte" hidden><h3>Début du texte</h3><div></div></section>';
+  }
   async function afficherTexte(f) {
-    const zone = () => (etatLiseuse.ouverte === f.id ? $("texte-integral") : null);
-    const repli = (raison) => {
-      const z = zone();
-      if (!z) return;
-      z.innerHTML = `<p class="meta">${esc(raison)}</p>${f.extrait ? `<p>${esc(f.extrait)}</p>` : ""}`;
+    const ouverte = () => etatLiseuse.ouverte === f.id && $("texte-complet");
+    const etat = (raison) => { if (ouverte()) $("etat-texte").textContent = raison; };
+    const montrer = ({ brut, origine }) => {
+      if (!ouverte()) return;
+      $("texte-integral").innerHTML = (origine ? `<p class="meta">${esc(origine)}</p>` : "") + paragraphes(M.nettoyerTexte(brut));
+      $("texte-complet").hidden = false;
+      $("etat-texte").textContent = "";
+      const debut = $("debut-texte") && M.debutDuTexte(brut);
+      if (debut) { $("debut-texte").lastElementChild.innerHTML = paragraphes(debut); $("debut-texte").hidden = false; }
     };
-    if (!M.texteAffichable(etatLiseuse.modele.config, f)) return repli("Le texte intégral de cette source n'est pas affiché (droits de la presse) : extrait et lien seulement.");
+    if (!M.texteAffichable(etatLiseuse.modele.config, f)) return etat("Le texte complet de cette source n'est pas affiché (droits de la presse) : lisez l'article sur le site.");
     if (!f.texteDisponible) {
       const recente = f.collecteLe && Date.now() / 1000 - f.collecteLe < 900;
-      return repli(recente && f.lien ? "Texte en cours de lecture : il apparaîtra dans quelques minutes." : "Texte indisponible : la page n'a pas pu être lue.");
+      return etat(recente && f.lien ? "Texte en cours de lecture : il apparaîtra dans quelques minutes." : "Texte indisponible : la page n'a pas pu être lue.");
     }
+    const connu = etatLiseuse.texte && etatLiseuse.texte.id === f.id;
+    if (connu) montrer(etatLiseuse.texte);
+    else etat("Lecture du texte…");
     try {
       const enregistrements = await lireEnregistrements(M.TABLES.textes, { Fiche: [f.id] });
       const t = enregistrements[0] && enregistrements[0].fields;
-      const z = zone();
-      if (!z) return;
-      if (!t || !t.Texte) return repli("Texte indisponible.");
-      const origine = { Page: "lu sur la page de l'article", Flux: "fourni par le flux de la source", Lettre: "tiré de la lettre d'information", Agent: "collé par l'agent qui l'a signalé" }[t.Origine] || "";
-      const html = (origine ? `<p class="meta">Texte ${esc(origine)}${t.Article_payant ? " · article payant" : ""}</p>` : "") +
-        String(t.Texte).split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
-      etatLiseuse.texte = { id: f.id, html };
-      if (z.innerHTML !== html) z.innerHTML = html;
+      if (!t || !t.Texte) return etat("Texte indisponible.");
+      const origine = { Page: "Lu sur la page de l'article", Flux: "Fourni par le flux de la source", Lettre: "Tiré de la lettre d'information", Agent: "Collé par l'agent qui l'a signalé" }[t.Origine] || "";
+      if (connu && etatLiseuse.texte && etatLiseuse.texte.brut === t.Texte) return;
+      if (etatLiseuse.ouverte !== f.id) return;
+      etatLiseuse.texte = { id: f.id, brut: t.Texte, origine: origine + (t.Article_payant ? " · article payant" : "") };
+      montrer(etatLiseuse.texte);
     } catch (erreur) {
       console.error(erreur);
-      repli("Lecture du texte impossible (" + erreur.message + ").");
+      etat("Lecture du texte impossible (" + erreur.message + ").");
     }
   }
 
@@ -378,8 +392,9 @@
       ${f.confirmation ? `<p class="alerte" id="confirmation-demandee">${attente
         ? `<strong>En attente de confirmation ${destinataire}</strong>${M.aDemandeConfirmation(m.utilisateur, f) ? ", que vous avez demandée" : f.confirmationParNom ? ", demandée par " + demandeur : ""}.`
         : `<strong>${demandeur} vous demande de confirmer cette qualification.</strong> Relisez, corrigez si besoin, puis confirmez ou rejetez.`}${f.questionConfirmation ? `<br>Question : « ${esc(f.questionConfirmation)} »` : ""}</p>` : ""}
+      ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}
+      ${champ("resume", "Résumé", `<textarea id="q-resume" rows="4" placeholder="Deux ou trois phrases, qui remplaceront l'extrait au centre de la fiche">${esc(f.resume || "")}</textarea>`)}
       <div class="grille">
-        ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}
         ${champ("nature", "Nature", selection("nature", m.config.natures.map((n) => [n, n]), f.nature))}
         ${champ("interet", "Intérêt", selection("interet", V.interets.map((n) => [n, n]), f.interet))}
         ${champ("droits", "Droits", selection("droits", V.droits.map((n) => [n, n]), f.droits))}
@@ -389,7 +404,6 @@
       <fieldset class="champ" data-champ="usages"><legend>Usages${marque("usages")}</legend>${cases("usages", V.usages.map((u) => [u, u]), f.usages.length ? f.usages : f.usagesPressentis)}<span class="erreur" data-erreur="usages"></span></fieldset>
       <fieldset class="champ"><legend>Tags</legend>${cases("tags", tagsValides.map((g) => [g.id, g.libelle]), f.tags)}
         <div class="actions"><input id="q-nouveau-tag" placeholder="Proposer un tag" aria-label="Proposer un tag"><button type="button" class="secondaire" data-geste="proposer-tag">Proposer</button></div></fieldset>
-      ${champ("resume", "Résumé", `<textarea id="q-resume" rows="3">${esc(f.resume || "")}</textarea>`)}
       ${champ("commentaire", "Commentaire d'analyste (le « et alors ? » pour nos publics)", `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
       ${attente ? "" : `<div class="actions decision">
         <button type="button" class="retenir" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : aConfirmer ? "Confirmer et retenir" : "Retenir"}</button>
@@ -610,6 +624,7 @@
       if (g && f) geste(g.dataset.geste, f, g);
     });
     $("detail").addEventListener("input", (e) => { etatLiseuse.saisie = true; if (e.target.id === "q-axe") montrerDemande(); });
+    $("detail").addEventListener("toggle", (e) => { if (e.target.id === "texte-complet") etatLiseuse.texteDeplie = e.target.open ? etatLiseuse.ouverte : 0; }, true);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detail").hidden && !document.querySelector("dialog[open]")) fermer(); });
     $("formulaire-signaler").addEventListener("submit", envoyerSignalement);
     $("formulaire-signaler").addEventListener("input", (e) => { if (e.target.id === "s-pourquoi") compterPourquoi(); });

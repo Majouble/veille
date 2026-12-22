@@ -27,7 +27,7 @@ body { display: flex; flex-direction: column; background: var(--fond); color: va
 button, input, select, textarea { font: inherit; color: inherit; }
 button { min-height: 40px; padding: 6px 14px; border-radius: 4px; border: 1.5px solid var(--bleu); background: var(--fond); color: var(--bleu); font-weight: 600; cursor: pointer; }
 a.bouton { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border-radius: 4px; border: 1.5px solid var(--bleu); color: var(--bleu); font-weight: 600; text-decoration: none; }
-button.principal { background: var(--bleu); color: var(--sur-bleu); }
+button.principal, a.bouton.principal { background: var(--bleu); color: var(--sur-bleu); }
 button.lien { border: 0; padding: 4px 0; min-height: 0; text-decoration: underline; background: none; }
 button[aria-pressed="true"] { background: var(--bleu); color: var(--sur-bleu); }
 button:disabled { opacity: 0.5; cursor: default; }
@@ -94,7 +94,16 @@ textarea { width: 100%; resize: vertical; }
 .barre-fiche > * { font-size: 14px; }
 .corps { padding: 0 24px 40px; }
 .lecture section { margin-top: 16px; }
-.texte { font-size: 16px; line-height: 1.65; }
+.essentiel { font-size: 17px; line-height: 1.6; padding: 14px 18px; }
+.encart.extrait { border-color: var(--axe, var(--trait)); background: var(--fond-2); }
+.encart p + p { margin-top: 0.6em; }
+.encart p { max-width: 72ch; }
+#texte-complet { border: 1px solid var(--trait); border-radius: 4px; }
+#texte-complet summary { padding: 10px 14px; cursor: pointer; font-weight: 600; color: var(--bleu); }
+#texte-complet[open] summary { border-bottom: 1px solid var(--trait); }
+#texte-complet .texte { padding: 12px 14px; }
+#etat-texte { margin: 0; }
+.texte { font-size: 15px; line-height: 1.6; }
 .texte p { margin: 0 0 0.9em; max-width: 72ch; }
 .encart { padding: 10px 14px; border-left: 4px solid var(--bleu); background: var(--bleu-pale); border-radius: 0 4px 4px 0; }
 .encart p { margin: 0; }
@@ -159,4 +168,3 @@ dialog h2 { margin: 0; font-size: 20px; color: var(--bleu); }
 }
 .qualification fieldset { margin-top: 12px; }
 .qualification .champ { margin-top: 8px; }
-.grille [data-champ="axe"] { grid-column: 1 / -1; }

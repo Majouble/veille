@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.2 (22/12/2026)
+
+- Signaler une lecture : compteur de caractères sous le « Pourquoi », en rouge dès que la limite est dépassée ; le champ
+  s'étend sur plusieurs lignes et ne coupe plus un texte collé trop long ; la touche Entrée n'envoie plus le signalement.
+
 ## Administration 0.1.0-alpha.2 (22/12/2026)
 
 - Toutes les colonnes s'affichent dans la page de chaque table dès l'installation. Les références, les formules et les

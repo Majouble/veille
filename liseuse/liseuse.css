@@ -74,6 +74,8 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .cases { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .cases label { display: flex; gap: 5px; align-items: center; font-size: 14px; }
 .erreur { color: var(--rouge); font-size: 13px; }
+.compteur { font-size: 13px; text-align: right; }
+.compteur.depasse { color: var(--rouge); font-weight: 600; }
 .champ.invalide input, .champ.invalide select, .champ.invalide textarea { border-bottom-color: var(--rouge); }
 
 .message { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 90vw; margin: 0; padding: 10px 16px; border-radius: 6px; background: var(--encre); color: var(--fond); box-shadow: 0 4px 14px rgb(0 0 0 / 25%); z-index: 20; }

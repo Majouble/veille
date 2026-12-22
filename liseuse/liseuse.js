@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.1 (16/12/2026)";
+  const VERSION = "0.1.0-alpha.2 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -395,14 +395,23 @@
     const max = m.config.signalement.pourquoi_max;
     $("formulaire-signaler").innerHTML = `<h2 id="titre-signaler">Signaler une lecture</h2>
       <label class="champ" data-champ="lien"><span>Lien de l'article</span><input id="s-lien" type="url" inputmode="url" placeholder="https://…" required><span class="erreur" data-erreur="lien"></span></label>
-      <label class="champ" data-champ="pourquoi"><span>Pourquoi cette lecture ? (${max} caractères au plus)</span><input id="s-pourquoi" maxlength="${max + 50}" required><span class="erreur" data-erreur="pourquoi"></span></label>
+      <label class="champ" data-champ="pourquoi"><span>Pourquoi cette lecture ? (${max} caractères au plus)</span><textarea id="s-pourquoi" rows="3" required aria-describedby="s-compteur"></textarea><span class="compteur" id="s-compteur"></span><span class="erreur" data-erreur="pourquoi"></span></label>
       <fieldset class="champ"><legend>Usages pressentis</legend>${cases("s-usages", M.VALEURS.usages.map((u) => [u, u]), [])}</fieldset>
       <label class="champ"><span>Axe pressenti</span><select id="s-axe">${options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), "", "Je ne sais pas")}</select></label>
       <label class="champ"><span>Extrait ou texte collé (article payant, page imprimée)</span><textarea id="s-extrait" rows="4"></textarea></label>
       <div id="s-resultat" aria-live="polite"></div>
       <div class="boutons"><button type="button" class="secondaire" data-geste="annuler">Annuler</button><button type="submit" class="principal" id="s-envoyer">Signaler</button></div>`;
+    compterPourquoi();
     $("dialogue-signaler").showModal();
     $("s-lien").focus();
+  }
+  // Compteur du « Pourquoi » : prévient pendant la saisie, sans couper le texte ; l'envoi reste refusé au-delà du maximum
+  function compterPourquoi() {
+    const max = etatLiseuse.modele.config.signalement.pourquoi_max;
+    const n = $("s-pourquoi").value.length;
+    const compteur = $("s-compteur");
+    compteur.textContent = n > max ? `${n} / ${max} : ${n - max} de trop` : `${n} / ${max}`;
+    compteur.classList.toggle("depasse", n > max);
   }
   async function envoyerSignalement(evenement) {
     evenement.preventDefault();
@@ -522,6 +531,9 @@
     $("detail").addEventListener("input", () => (etatLiseuse.saisie = true));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detail").hidden && !document.querySelector("dialog[open]")) fermer(); });
     $("formulaire-signaler").addEventListener("submit", envoyerSignalement);
+    $("formulaire-signaler").addEventListener("input", (e) => { if (e.target.id === "s-pourquoi") compterPourquoi(); });
+    // Entrée dans un champ n'envoie pas le signalement : seul le bouton « Signaler » le fait
+    $("formulaire-signaler").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input, select")) e.preventDefault(); });
     $("formulaire-signaler").addEventListener("click", async (e) => {
       const o = e.target.closest("[data-ouvrir]");
       if (o) { $("dialogue-signaler").close(); return ouvrir(Number(o.dataset.ouvrir)); }

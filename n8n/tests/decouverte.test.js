@@ -1,11 +1,12 @@
 // W2 · Découverte : fonctions et nœuds Code simulés sur des sites fictifs
 const fs = require('fs');
+const { fonction } = require('./bac.js');
 const W2 = JSON.parse(fs.readFileSync(__dirname + '/../W2_Decouverte_des_sources.json'));
 const sorties = {};
 function run(nom, entree) {
   const n = W2.nodes.find((x) => x.name === nom);
   const $ = (x) => ({ first: () => sorties[x][0], all: () => sorties[x], get item() { return sorties[x][0]; } });
-  const f = new Function('$', '$input', n.parameters.jsCode);
+  const f = fonction(['$', '$input'], n.parameters.jsCode);
   const res = f($, { first: () => entree[0], all: () => entree });
   sorties[nom] = res; return res;
 }

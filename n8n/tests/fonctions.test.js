@@ -1,5 +1,6 @@
 const fs=require('fs');
-const T=new Function(fs.readFileSync('../code/outils.js','utf8')+fs.readFileSync('../code/lecture.js','utf8')+fs.readFileSync('../code/extraction.js','utf8')+';return {lireFlux,lirePlan,lirePage,extrairePage,robotsAutorise,proximite,normaliserLien,texteBrut,lireDate,jourParis}')();
+const { fonction } = require('./bac.js');
+const T=fonction([],fs.readFileSync('../code/outils.js','utf8')+fs.readFileSync('../code/lecture.js','utf8')+fs.readFileSync('../code/extraction.js','utf8')+';return {lireFlux,lirePlan,lirePage,extrairePage,robotsAutorise,proximite,normaliserLien,texteBrut,lireDate,jourParis}')();
 const {lireFlux,lirePlan,lirePage,extrairePage,robotsAutorise,proximite,normaliserLien,jourParis}=T;
 let ok=0,ko=0; const eq=(a,b,m)=>{const s=JSON.stringify(a)===JSON.stringify(b); s?ok++:ko++; if(!s) console.log('ÉCHEC',m,'\n  obtenu',JSON.stringify(a),'\n  attendu',JSON.stringify(b));};
 const rss=`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Site</title><link>https://www.exemple.fr</link><atom:link href="https://www.exemple.fr/feed" rel="self"/>

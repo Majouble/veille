@@ -6,7 +6,7 @@ const acc = $input.first().json;
 const robots = !rob.error && typeof rob.body === 'string' ? rob.body : '';
 const accueil = !acc.error && typeof acc.body === 'string' ? acc.body : '';
 const erreurAccueil = acc.error ? message(acc.error) : '';
-const chemin = (() => { try { return new URL(s.site).pathname || '/'; } catch (e) { return '/'; } })();
+const chemin = (() => { try { return new Adresse(s.site).pathname || '/'; } catch (e) { return '/'; } })();
 const interdit = !!robots && !robotsAutorise(robots, chemin, ctx.reglages.agent_http);
 let candidats = [];
 if (!interdit) {

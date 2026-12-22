@@ -47,7 +47,7 @@ function lirePage(html, base, motif) {
     const href = attributs(m[1]).href;
     const lien = absolu(href, base);
     if (!lien || nomDuSite(lien) !== hote) continue;
-    const chemin = new URL(lien).pathname;
+    const chemin = new Adresse(lien).pathname;
     if (motif ? !chemin.includes(motif) : chemin.length < 2) continue;
     const titre = texteBrut(m[2]) || decoder(attributs(m[1]).title || '');
     if (titre.length < (motif ? 10 : 25)) continue;

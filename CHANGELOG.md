@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Workflows n8n W1, W1a et W2 (22/12/2026)
+
+- Correction : n8n ne fournit pas `URL` dans ses nœuds Code. Toute adresse y était jugée invalide : aucune source relevée
+  par W1, aucune source découverte par W2, « Pas de lien à lire » dans W1a. La classe `Adresse` (`n8n/code/outils.js`) le remplace.
+- Les tests exécutent désormais les nœuds dans un contexte isolé qui n'offre que ce que n8n fournit (`n8n/tests/bac.js`).
+- Les trois workflows sont à réimporter.
+
 ## Liseuse 0.1.0-alpha.11 (22/12/2026)
 
 - Une demande de confirmation en cours se voit aussi chez son auteur et chez les autres : l'onglet « À qualifier » en donne

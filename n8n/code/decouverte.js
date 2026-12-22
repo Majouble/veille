@@ -25,7 +25,7 @@ function devinerMotif(html, base) {
   for (const m of String(html ?? '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
     const lien = absolu(attributs(m[1]).href, base);
     if (!lien || nomDuSite(lien) !== hote) continue;
-    const segments = new URL(lien).pathname.split('/').filter(Boolean);
+    const segments = new Adresse(lien).pathname.split('/').filter(Boolean);
     if (segments.length < 2 || texteBrut(m[2]).length < 25) continue;
     const motif = '/' + segments[0] + '/';
     compte.set(motif, (compte.get(motif) || 0) + 1);

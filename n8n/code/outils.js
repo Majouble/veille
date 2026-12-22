@@ -21,21 +21,79 @@ function texteBrut(html) {
   return t.replace(/[ \t \r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 function couper(t, n) { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }
+// n8n n'offre pas URL dans ses nœuds Code : cette classe en reprend ce dont la collecte a besoin (adresses http et https).
+// new Adresse(lien, base) lève une erreur si l'adresse est invalide, comme URL.
+class Adresse {
+  constructor(brut, base) {
+    const refuser = () => { throw new Error('Adresse invalide : ' + brut); };
+    let reste = String(brut ?? '').trim().replace(/[\t\r\n]/g, '');
+    const schema = /^([a-z][a-z0-9+.-]*):/i.exec(reste);
+    const socle = !schema && base !== undefined ? new Adresse(base) : null;
+    if (!schema && !socle) refuser();
+    this.protocol = schema ? schema[1].toLowerCase() + ':' : socle.protocol;
+    if (!/^https?:$/.test(this.protocol)) refuser(); // mailto:, javascript:, data:…
+    if (schema) reste = '//' + reste.slice(schema[0].length).replace(/^[\\/]+/, '');
+    const coupure = (signe) => { const i = reste.indexOf(signe); if (i < 0) return ''; const fin = reste.slice(i); reste = reste.slice(0, i); return fin; };
+    const ancre = coupure('#');
+    const requete = coupure('?');
+    reste = reste.replace(/\\/g, '/');
+    let chemin;
+    if (reste.startsWith('//')) {
+      const [, autorite, suite] = /^\/\/([^/]*)(.*)$/.exec(reste);
+      const hote = /^(.*?)(?::(\d*))?$/.exec(autorite.replace(/^.*@/, ''));
+      this.hostname = hote[1].toLowerCase();
+      if (!this.hostname || /[\s<>"^`{|}%:\\]/.test(this.hostname) || Number(hote[2] || 0) > 65535) refuser();
+      this.port = hote[2] && Number(hote[2]) !== (this.protocol === 'https:' ? 443 : 80) ? String(Number(hote[2])) : '';
+      chemin = suite;
+    } else {
+      this.hostname = socle.hostname;
+      this.port = socle.port;
+      if (!reste) chemin = socle.pathname;
+      else chemin = reste.startsWith('/') ? reste : socle.pathname.replace(/[^/]*$/, '') + reste;
+    }
+    const segments = [];
+    const morceaux = chemin.replace(/^\//, '').split('/');
+    morceaux.forEach((m, i) => {
+      const dernier = i === morceaux.length - 1;
+      const point = m.replace(/%2e/gi, '.');
+      if (point === '..') { segments.pop(); if (dernier) segments.push(''); }
+      else if (point === '.') { if (dernier) segments.push(''); }
+      else segments.push(m);
+    });
+    const coder = (t, reserves) => t.replace(reserves, encodeURIComponent);
+    this.pathname = '/' + coder(segments.join('/'), /[^\x21-\x7e]|["<>^`{}]/gu);
+    const recherche = requete || (!reste && socle ? socle.search : '');
+    this.search = recherche.length > 1 ? coder(recherche, /[^\x21-\x7e]|["<>]/gu).replace(/'/g, '%27') : '';
+    this.hash = ancre.length > 1 ? coder(ancre, /[^\x21-\x7e]|["<>`]/gu) : '';
+    this.href = this.protocol + '//' + this.hostname + (this.port ? ':' + this.port : '') + this.pathname + this.search + this.hash;
+  }
+  // Paramètres de la requête : [[nom, valeur], …]
+  parametres() {
+    const lire = (t) => { const s = t.replace(/\+/g, ' '); try { return decodeURIComponent(s); } catch (e) { return s; } };
+    return this.search.slice(1).split('&').filter(Boolean).map((p) => {
+      const i = p.indexOf('=');
+      return i < 0 ? [lire(p), ''] : [lire(p.slice(0, i)), lire(p.slice(i + 1))];
+    });
+  }
+}
+function ecrireParametres(parametres) {
+  const coder = (t) => encodeURIComponent(t).replace(/[!'()~]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, '+');
+  return parametres.map(([nom, valeur]) => coder(nom) + '=' + coder(valeur)).join('&');
+}
 function normaliserLien(brut, suivi) {
   let u;
-  try { u = new URL(String(brut ?? '').trim()); } catch (e) { return null; }
-  if (!/^https?:$/.test(u.protocol)) return null;
-  const hote = u.hostname.toLowerCase().replace(/^www\./, '');
-  const params = [...u.searchParams.entries()].filter(([nom]) => {
+  try { u = new Adresse(brut); } catch (e) { return null; }
+  const hote = u.hostname.replace(/^www\./, '');
+  const params = u.parametres().filter(([nom]) => {
     const n = nom.toLowerCase();
     return !suivi.some((s) => (s.endsWith('_') ? n.startsWith(s) : n === s));
   });
   const chemin = u.pathname.replace(/\/+$/, '');
-  const requete = params.length ? '?' + new URLSearchParams(params).toString() : '';
+  const requete = params.length ? '?' + ecrireParametres(params) : '';
   return 'https://' + hote + (u.port ? ':' + u.port : '') + chemin + requete;
 }
 function absolu(href, base) {
-  try { const u = new URL(decoder(String(href ?? '').trim()), base); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (e) { return null; }
+  try { return new Adresse(decoder(href), base).href; } catch (e) { return null; }
 }
 // Date lue par la source -> secondes depuis 1970, ou null si illisible ou dans le futur
 function lireDate(v) {
@@ -54,6 +112,6 @@ function jourParis(sec) {
 function dateLisible(sec) {
   return new Date(sec * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });
 }
-function nomDuSite(lien) { try { return new URL(lien).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+function nomDuSite(lien) { try { return new Adresse(lien).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
 function message(err) { if (!err) return ''; if (typeof err === 'string') return err; return String(err.message || err.description || JSON.stringify(err)).slice(0, 300); }
 // ===== fin des outils communs =====

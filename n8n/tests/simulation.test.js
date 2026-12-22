@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { fonction } = require('./bac.js');
 const W1 = JSON.parse(fs.readFileSync('../W1_Collecte.json'));
 const W1A = JSON.parse(fs.readFileSync('../W1a_Lecture_des_articles.json'));
 const noeud = (wf, nom) => wf.nodes.find((n) => n.name === nom);
@@ -8,7 +9,7 @@ function run(wf, nom, entree) {
   const $ = (x) => { const its = sorties[x]; if (!its) throw new Error('Pas de sortie pour ' + x);
     return { first: () => its[0], all: () => its, get item() { return its[ctxIndex] || its[0]; } }; };
   let ctxIndex = 0;
-  const f = new Function('$', '$input', n.parameters.jsCode);
+  const f = fonction(['$', '$input'], n.parameters.jsCode);
   let res;
   if (chaque) { res = entree.map((it, i) => { ctxIndex = i; return f($, { item: it }); }); }
   else res = f($, { first: () => entree[0], all: () => entree });

@@ -90,9 +90,10 @@ a.n("Lire le PDF", 'n8n-nodes-base.extractFromFile', 1, {'operation': 'pdf', 'bi
     'options': {'maxPages': "={{ $('Une fiche à la fois').item.json.config.extraction.pages_pdf }}"}}, [2420, 200], **TOL)
 a.n("Lire la page", 'n8n-nodes-base.extractFromFile', 1, {'operation': 'text', 'binaryPropertyName': 'data', 'destinationKey': 'html', 'options': {}}, [2420, 380], **TOL)
 a.n("Extraire", 'n8n-nodes-base.code', CODEV, code('w1a/extraire.js', ['outils', 'lecture', 'extraction'], True), [2640, 500])
-a.n("Texte à ranger ?", 'n8n-nodes-base.if', IFV, si('={{ $json.texte }}', 'nonvide'), [2860, 500])
-p, x = grist('PUT', '/tables/Textes/records', RA, corps="={{ JSON.stringify({ records: [{ require: { Fiche: $('Une fiche à la fois').item.json.fiche.fiche_id }, fields: { Texte: $json.texte, Origine: $json.origine, Lu_le: $json.lu_le, Article_payant: $json.payant } }] }) }}")
-a.n("Ranger le texte", 'n8n-nodes-base.httpRequest', HTTPV, p, [3080, 420], **x)
+# Pas d'écriture « ajouter ou modifier » (PUT /records) : Grist la refuse au compte de service, dont l'accès dépend des lignes.
+# On cherche donc le texte déjà rangé ; « Compléter la fiche » l'ajoute ou le modifie avec le reste, en une seule écriture.
+p, x = grist('GET', '/tables/Textes/records', RA, requete=[('filter', "={{ JSON.stringify({ Fiche: [$('Une fiche à la fois').item.json.fiche.fiche_id] }) }}")], retry=True)
+a.n("Chercher le texte déjà rangé", 'n8n-nodes-base.httpRequest', HTTPV, p, [2970, 500], **x)
 p, x = grist('GET', '/tables/Liens_vus/records', RA, requete=[('filter', "={{ $('Extraire').item.json.filtre_canonique }}")], retry=True)
 a.n("Chercher le lien canonique", 'n8n-nodes-base.httpRequest', HTTPV, p, [3300, 500], **x)
 a.n("Compléter la fiche", 'n8n-nodes-base.code', CODEV, code('w1a/completer_fiche.js', ['outils'], True), [3520, 500])
@@ -105,9 +106,8 @@ for s, d, o in [("Appel depuis W1", "Fiches à lire", 0), ("Fiches à lire", "Un
                 ("Lecture autorisée ?", "Pause", 0), ("Lecture autorisée ?", "Extraire", 1),
                 ("Pause", "Lire l'article", 0), ("Lire l'article", "Type de document", 0), ("Type de document", "PDF ?", 0),
                 ("PDF ?", "Lire le PDF", 0), ("PDF ?", "Page web ?", 1), ("Page web ?", "Lire la page", 0), ("Page web ?", "Extraire", 1),
-                ("Lire le PDF", "Extraire", 0), ("Lire la page", "Extraire", 0), ("Extraire", "Texte à ranger ?", 0),
-                ("Texte à ranger ?", "Ranger le texte", 0), ("Texte à ranger ?", "Chercher le lien canonique", 1),
-                ("Ranger le texte", "Chercher le lien canonique", 0), ("Chercher le lien canonique", "Compléter la fiche", 0),
+                ("Lire le PDF", "Extraire", 0), ("Lire la page", "Extraire", 0), ("Extraire", "Chercher le texte déjà rangé", 0),
+                ("Chercher le texte déjà rangé", "Chercher le lien canonique", 0), ("Chercher le lien canonique", "Compléter la fiche", 0),
                 ("Compléter la fiche", "Mettre à jour la fiche", 0), ("Mettre à jour la fiche", "Fiche traitée", 0),
                 ("Fiche traitée", "Une fiche à la fois", 0)]:
     a.lie(s, d, o)

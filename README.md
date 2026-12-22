@@ -93,7 +93,7 @@ Tests : `node tests/administration.test.js` (28 vérifications sur un faux docum
 | `n8n/W2_Decouverte_des_sources.json` | W2 · Découverte des sources : trouve seul le mode de collecte d'une source active (flux déclaré, adresse courante de flux, plan du site, motif de lien, sinon suivi à la main) |
 | `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js` sont recopiés dans les nœuds qui en ont besoin) |
 | `n8n/construire.py` | Reconstruit les deux fichiers JSON à partir de `n8n/code/` |
-| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (31), simulation des nœuds Code de W1 et W1a (35) et de W2 sur sept sites fictifs (13), dans un contexte isolé comme celui de n8n (`bac.js`) |
+| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (31), simulation des nœuds Code de W1 et W1a (38) et de W2 sur sept sites fictifs (13), dans un contexte isolé comme celui de n8n (`bac.js`) |
 
 Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
 renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les

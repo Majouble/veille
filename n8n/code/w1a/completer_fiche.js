@@ -1,4 +1,4 @@
-// Complète la fiche (titre, date, type, doublon par lien canonique) et note le lien canonique dans la mémoire.
+// Range le texte, complète la fiche (titre, date, type, doublon par lien canonique) et note le lien canonique dans la mémoire.
 const ctx = $('Une fiche à la fois').item.json;
 const f = ctx.fiche;
 const x = $('Extraire').item.json;
@@ -16,4 +16,14 @@ if (x.canonique && x.canonique !== lienFiche && !r.error) {
   else if (!connu) actions.push(['AddRecord', 'Liens_vus', null, { Identifiant: x.canonique, Lien: x.canonique, Source: f.source || 0, Vu_le: maintenant, Suite: 'Fiche créée', Fiche: f.fiche_id }]);
 }
 actions.unshift(['UpdateRecord', 'Fiches_veille', f.fiche_id, maj]);
-return { json: { actions, fiche: f.fiche_id, origine: x.origine, raison: x.raison } };
+// Un texte lu sur la page n'est jamais remplacé par un simple extrait.
+const range = $('Chercher le texte déjà rangé').item.json;
+let erreur_texte = '';
+if (x.texte && range.error) erreur_texte = 'Texte non rangé : ' + message(range.error);
+else if (x.texte) {
+  const ancien = (range.records || [])[0];
+  const champs = { Texte: x.texte, Origine: x.origine, Lu_le: x.lu_le, Article_payant: x.payant };
+  if (!ancien) actions.push(['AddRecord', 'Textes', null, { Fiche: f.fiche_id, ...champs }]);
+  else if (x.origine === 'Page' || ancien.fields.Origine !== 'Page') actions.push(['UpdateRecord', 'Textes', ancien.id, champs]);
+}
+return { json: { actions, erreur_texte, fiche: f.fiche_id, origine: x.origine, raison: x.raison } };

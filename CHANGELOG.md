@@ -6,6 +6,8 @@
   par W1, aucune source découverte par W2, « Pas de lien à lire » dans W1a. La classe `Adresse` (`n8n/code/outils.js`) le remplace.
 - Correction : le texte des réponses HTTP est rangé dans le champ `body`, où les nœuds Code le lisent (n8n le met par défaut
   dans `data`). Sans cela, aucun flux n'était lisible et les robots.txt étaient ignorés.
+- W1a : le texte est rangé par ajout ou modification simple, dans la même écriture que la fiche. L'écriture « ajouter ou
+  modifier » de Grist est refusée à un compte dont l'accès dépend des lignes, et l'erreur n'était pas signalée dans le bilan.
 - Les tests exécutent désormais les nœuds dans un contexte isolé qui n'offre que ce que n8n fournit (`n8n/tests/bac.js`).
 - Les trois workflows sont à réimporter.
 

@@ -119,6 +119,12 @@ eq([ex3[0].json.pdf, ex3[0].json.origine, ex3[0].json.titre], [true, 'Page', 'Ra
 sorties['Extraire'] = ex2;
 sorties['Chercher le texte déjà rangé'] = [{ json: { records: [{ id: 60, fields: { Origine: 'Page' } }] } }];
 eq(run(W1A, 'Compléter la fiche', [{ json: { records: [] } }])[0].json.actions.length, 1, 'un extrait ne remplace pas le texte de la page');
+for (const [ancien, extrait, attendu] of [['z'.repeat(5000), ex, 1], ['z'.repeat(5000), ex2, 1], ['court', ex, 2]]) {
+  sorties['Extraire'] = extrait;
+  sorties['Chercher le texte déjà rangé'] = [{ json: { records: [{ id: 60, fields: { Origine: 'Agent', Texte: ancien } }] } }];
+  eq(run(W1A, 'Compléter la fiche', [{ json: { records: [{ id: 5, fields: { Fiche: 901 } }] } }])[0].json.actions.length, attendu, 'texte fourni par un agent : gardé s\'il est plus long');
+}
+sorties['Extraire'] = ex2;
 sorties['Chercher le texte déjà rangé'] = [{ json: { error: { message: 'Blocked by access rules' } } }];
 sorties['Compléter la fiche'] = run(W1A, 'Compléter la fiche', [{ json: { records: [] } }]);
 eq(run(W1A, 'Fiche traitée', [{ json: { actionNum: 1 } }])[0].json.erreur_ecriture, 'Texte non rangé : Blocked by access rules', 'erreur de rangement signalée');

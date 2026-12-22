@@ -1,7 +1,7 @@
 import json, uuid, pathlib, sys
-# python3 construire.py [W1] [W2] : les workflows à réécrire (tous par défaut). Chaque réécriture tire de nouveaux
+# python3 construire.py [W1] [W1b] [W2] : les workflows à réécrire (tous par défaut). Chaque réécriture tire de nouveaux
 # identifiants et un nouveau chemin de webhook : à réimporter dans n8n.
-CIBLES = set(sys.argv[1:]) or {'W1', 'W2'}
+CIBLES = set(sys.argv[1:]) or {'W1', 'W1b', 'W2'}
 R = pathlib.Path(__file__).resolve().parent
 C = R / 'code'
 MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'decouverte']}
@@ -220,9 +220,53 @@ for s_, d_, o in [("Toutes les 15 minutes en journée", "Réglages", 0), ("Sourc
                   ("Enregistrer dans Sources", "Une source à la fois", 0)]:
     d.lie(s_, d_, o)
 
+# ======================= W1b · Préqualification par Albert =======================
+# Workflow autonome : il choisit lui-même les fiches à préqualifier. Une panne d'Albert ne touche donc pas la collecte.
+b = W('W1b · Préqualification par Albert')
+RB = "$('Réglages').first().json.reglages"
+b.n("Toutes les 15 minutes en journée", 'n8n-nodes-base.scheduleTrigger', 1.2,
+    {'rule': {'interval': [{'field': 'cronExpression', 'expression': '10,25,40,55 7-20 * * *'}]}}, [0, 300])
+b.n("Réglages", 'n8n-nodes-base.code', CODEV, code('w1b/reglages.js'), [220, 300])
+p, x = grist('GET', '/tables/Config/records', RB, retry=True)
+b.n("Lire la configuration", 'n8n-nodes-base.httpRequest', HTTPV, p, [440, 300], **x)
+b.n("Configuration", 'n8n-nodes-base.code', CODEV, code('w1b/configuration.js', ['outils']), [660, 300])
+lectures = [("Lire les fiches", 'Fiches_veille', [('filter', '{"Statut":["À qualifier"]}'), ('sort', '-Collecte_le'), ('limit', '1000')]),
+            ("Lire les axes", 'Axes', None), ("Lire les tags", 'Tags', [('filter', '{"Statut":["Validé"]}')]), ("Lire les sources", 'Sources', None),
+            ("Lire les erreurs", 'Demandes_IA', [('filter', '{"Statut":["Erreur"],"Type":["Préqualification"]}')])]
+for i, (nom, table, requete) in enumerate(lectures):
+    p, x = grist('GET', f'/tables/{table}/records', RB, requete=requete, retry=True)
+    b.n(nom, 'n8n-nodes-base.httpRequest', HTTPV, p, [880 + 220 * i, 300], **x)
+b.n("Choisir les fiches", 'n8n-nodes-base.code', CODEV, code('w1b/choisir_fiches.js', ['outils']), [1980, 300])
+b.n("Une fiche à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [2200, 300])
+b.n("Bilan", 'n8n-nodes-base.code', CODEV, code('w1b/bilan.js'), [2420, 100])
+p, x = grist('GET', '/tables/Textes/records', RB, requete=[('filter', '={{ JSON.stringify({ Fiche: [$json.fiche.id] }) }}')], retry=True)
+b.n("Lire le texte", 'n8n-nodes-base.httpRequest', HTTPV, p, [2420, 400], **x)
+b.n("Préparer la demande", 'n8n-nodes-base.code', CODEV, code('w1b/preparer_demande.js', ['outils'], True), [2640, 400])
+b.n("Demander à Albert", 'n8n-nodes-base.httpRequest', HTTPV,
+    {'method': 'POST', 'url': '={{ ' + RB + '.albert }}/chat/completions', 'authentication': 'genericCredentialType', 'genericAuthType': 'httpHeaderAuth',
+     'sendBody': True, 'contentType': 'json', 'specifyBody': 'json', 'jsonBody': '={{ JSON.stringify($json.corps) }}', 'options': {'timeout': 120000}},
+    [2860, 400], **dict(TOL, credentials={'httpHeaderAuth': {'id': '', 'name': 'Albert API'}}, retryOnFail=True, maxTries=2, waitBetweenTries=5000))
+b.n("Lire la réponse", 'n8n-nodes-base.code', CODEV, code('w1b/lire_reponse.js', ['outils'], True), [3080, 400])
+b.n("Service en panne ?", 'n8n-nodes-base.if', IFV, si('={{ $json.panne }}', 'vrai'), [3300, 400])
+p, x = grist('POST', '/apply', RB, corps='={{ JSON.stringify($json.actions) }}')
+b.n("Noter la panne et s'arrêter", 'n8n-nodes-base.httpRequest', HTTPV, p, [3520, 300], **x)
+p, x = grist('POST', '/apply', RB, corps='={{ JSON.stringify($json.actions) }}')
+b.n("Passage interrompu", 'n8n-nodes-base.stopAndError', 1, {'errorMessage': "={{ $('Lire la réponse').item.json.erreur }}"}, [3740, 300])
+b.n("Enregistrer les propositions", 'n8n-nodes-base.httpRequest', HTTPV, p, [3520, 500], **x)
+b.n("Fiche traitée", 'n8n-nodes-base.code', CODEV, code('w1b/fiche_traitee.js', ['outils'], True), [3740, 500])
+b.n("Pause", 'n8n-nodes-base.wait', 1.1, {'amount': '={{ ' + RB + '.pause_secondes }}', 'unit': 'seconds'}, [3960, 500], webhookId=str(uuid.uuid4()))
+chaine = ["Toutes les 15 minutes en journée", "Réglages", "Lire la configuration", "Configuration"] + [l[0] for l in lectures] + ["Choisir les fiches", "Une fiche à la fois"]
+for s_, d_ in zip(chaine, chaine[1:]): b.lie(s_, d_)
+for s_, d_, o in [("Une fiche à la fois", "Bilan", 0), ("Une fiche à la fois", "Lire le texte", 1), ("Lire le texte", "Préparer la demande", 0),
+                  ("Préparer la demande", "Demander à Albert", 0), ("Demander à Albert", "Lire la réponse", 0), ("Lire la réponse", "Service en panne ?", 0),
+                  ("Service en panne ?", "Noter la panne et s'arrêter", 0), ("Noter la panne et s'arrêter", "Passage interrompu", 0), ("Service en panne ?", "Enregistrer les propositions", 1),
+                  ("Enregistrer les propositions", "Fiche traitée", 0), ("Fiche traitée", "Pause", 0), ("Pause", "Une fiche à la fois", 0)]:
+    b.lie(s_, d_, o)
+
 out = R
 out.mkdir(exist_ok=True)
 if 'W1' in CIBLES: (out / 'W1a_Lecture_des_articles.json').write_text(json.dumps(a.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris', 'callerPolicy': 'workflowsFromSameOwner'}), ensure_ascii=False, indent=2))
 if 'W1' in CIBLES: (out / 'W1_Collecte.json').write_text(json.dumps(w.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
+if 'W1b' in CIBLES: (out / 'W1b_Prequalification_Albert.json').write_text(json.dumps(b.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
 if 'W2' in CIBLES: (out / 'W2_Decouverte_des_sources.json').write_text(json.dumps(d.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
-print(len(a.nodes), 'nœuds W1a ;', len(w.nodes), 'nœuds W1 ;', len(d.nodes), 'nœuds W2')
+print(len(a.nodes), 'nœuds W1a ;', len(w.nodes), 'nœuds W1 ;', len(b.nodes), 'nœuds W1b ;', len(d.nodes), 'nœuds W2')

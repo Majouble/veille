@@ -1,0 +1,37 @@
+// Choisit les fiches à préqualifier : demandées par un agent d'abord, puis les plus récentes.
+const base = $('Configuration').first().json;
+const lignes = (nom) => {
+  const r = $(nom).first().json;
+  if (r.error) throw new Error(nom + ' : ' + message(r.error));
+  return r.records || [];
+};
+const maintenant = Math.floor(Date.now() / 1000);
+const axes = lignes('Lire les axes').filter((a) => a.fields.Actif !== false && a.fields.Nom)
+  .map((a) => ({ id: a.id, nom: a.fields.Nom, description: a.fields.Description || '' }));
+const tags = lignes('Lire les tags').map((t) => ({ id: t.id, libelle: t.fields.Libelle, definition: t.fields.Definition || '' })).filter((t) => t.libelle);
+const sources = new Map(lignes('Lire les sources').map((s) => [s.id, s.fields.Nom || '']));
+const echecs = new Map(); // fiche → nombre d'erreurs déjà notées
+const pannes = [];        // erreurs du service, sans fiche
+for (const d of lignes('Lire les erreurs')) {
+  if (d.fields.Fiche) echecs.set(d.fields.Fiche, (echecs.get(d.fields.Fiche) || 0) + 1);
+  else pannes.push({ id: d.id, erreur: d.fields.Erreur || '' });
+}
+const aFaire = (r) => {
+  const f = r.fields;
+  if (f.Doublon_de) return false;
+  if (!f.Texte_disponible && !f.Extrait && (!f.Titre || /^Sans titre/.test(f.Titre))) return false; // aucune matière
+  if (f.IA_statut === 'Demandée') return true;
+  if ((echecs.get(r.id) || 0) >= 3) return false; // trois échecs : un agent peut encore la redemander
+  if (!f.IA_statut) return (f.Texte_disponible && !f.A_traiter) || maintenant - (f.Collecte_le || 0) > 1800; // laisse à W1a le temps de lire la page
+  // la page a été lue depuis une première synthèse faite sans elle
+  return f.IA_statut === 'Proposée' && ['Extrait', 'Titre seul'].includes(f.IA_base) && f.Origine_texte === 'Page';
+};
+const fiches = lignes('Lire les fiches');
+if (fiches.length && !('IA_base' in fiches[0].fields)) throw new Error('Colonne IA_base absente : mettez le document à jour (administration, onglet Installation)');
+return fiches.filter(aFaire)
+  .sort((a, b) => (b.fields.IA_statut === 'Demandée') - (a.fields.IA_statut === 'Demandée') || (b.fields.Collecte_le || 0) - (a.fields.Collecte_le || 0))
+  .slice(0, base.reglages.fiches_par_passage)
+  .map((r) => ({ json: { ...base, axes, tags, pannes, fiche: {
+    id: r.id, titre: r.fields.Titre || '', extrait: r.fields.Extrait || '', source: sources.get(r.fields.Source) || '',
+    axe_pressenti: r.fields.Axe_pressenti || 0, demandee: r.fields.IA_statut === 'Demandée',
+  } } }));

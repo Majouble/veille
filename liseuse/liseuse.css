@@ -4,12 +4,14 @@
   --bleu: #000091; --sur-bleu: #ffffff; --bleu-pale: #e3e3fd; --orange-pale: #fff4e5; --orange: #8d533e;
   --rouge: #ce0500; --vert: #18753c; --focus: #0a76f6;
   --bandeau: #000091; --vert-pale: #dff6e5; --jaune-pale: #fef6d8; --jaune: #6b5300; --rouge-pale: #ffe9e9;
+  --ia: #6a3fb5; --ia-pale: #f3edfd;
 }
 :root[data-theme="dark"] {
   --fond: #161616; --fond-2: #1e1e1e; --encre: #eeeeee; --discret: #aaaaaa; --trait: #3a3a3a;
   --bleu: #8585f6; --sur-bleu: #0a0a33; --bleu-pale: #26265a; --orange-pale: #3d2a1c; --orange: #ffb98a;
   --rouge: #ff6b6b; --vert: #6fe49d; --focus: #7ab1ff;
   --bandeau: #21213f; --vert-pale: #1b3826; --jaune-pale: #38311a; --jaune: #ffe08a; --rouge-pale: #452020;
+  --ia: #c9b0fa; --ia-pale: #2d2347;
 }
 /* Une teinte par axe : --axe pour le liseré et le texte, --axe-pale pour le fond des pastilles */
 .axe-0 { --axe: #2f53a0; --axe-pale: #e3ebfd; } .axe-1 { --axe: #00696e; --axe-pale: #cdf3f6; }
@@ -98,10 +100,22 @@ textarea { width: 100%; resize: vertical; }
 .encart.extrait { border-color: var(--axe, var(--trait)); background: var(--fond-2); }
 .encart p + p { margin-top: 0.6em; }
 .encart p { max-width: 72ch; }
-#texte-complet { border: 1px solid var(--trait); border-radius: 4px; }
-#texte-complet summary { padding: 10px 14px; cursor: pointer; font-weight: 600; color: var(--bleu); }
-#texte-complet[open] summary { border-bottom: 1px solid var(--trait); }
-#texte-complet .texte { padding: 12px 14px; }
+.encart.ia { border-color: var(--ia); background: var(--ia-pale); }
+.encart.ia h3 { color: var(--ia); }
+.encart .reserve { margin-top: 0.8em; font-size: 14px; font-style: italic; }
+.propositions { margin: 0 0 12px; }
+div.propositions { padding: 10px 12px; border-left: 4px solid var(--ia); background: var(--ia-pale); }
+.propositions h4 { margin: 0 0 6px; font-size: 14px; color: var(--ia); }
+.propositions dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 14px; }
+.propositions dt { color: var(--discret); }
+.propositions dd { margin: 0; }
+.propositions .actions { align-items: center; margin-top: 8px; }
+#texte-fourni.manque { border-color: var(--orange); }
+#texte-fourni.manque summary { color: var(--orange); }
+#texte-complet, .repli { margin-top: 10px; border: 1px solid var(--trait); border-radius: 4px; }
+#texte-complet summary, .repli summary { padding: 10px 14px; cursor: pointer; font-weight: 600; color: var(--bleu); }
+#texte-complet[open] summary, .repli[open] summary { border-bottom: 1px solid var(--trait); }
+#texte-complet .texte, .repli .texte { padding: 12px 14px; }
 #etat-texte { margin: 0; }
 .texte { font-size: 15px; line-height: 1.6; }
 .texte p { margin: 0 0 0.9em; max-width: 72ch; }

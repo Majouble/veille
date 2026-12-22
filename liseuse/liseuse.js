@@ -8,12 +8,12 @@
    l'API REST de Grist avec le jeton d'accès du widget (jamais écrit dans la page). Écritures : Donnees.ecrire.
 
    Définit : rien de global (état dans etatLiseuse).
-   Utilise : Outils (esc, $, dates, stockage), Donnees, LiseuseMoteur, grist (API des widgets).
+   Utilise : Outils (esc, $, dates, stockage), Donnees, LiseuseMoteur, LecturePdf, grist (API des widgets).
    ===================================================================== */
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.13 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.14 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -30,6 +30,7 @@
     jeton: null, // { token, baseUrl, le }
     minuteur: null,
     texte: null, // { id, brut, origine } : texte déjà lu, repris sans attente quand la fiche se redessine
+    reprise: 0, // fiche dont l'agent a repris les propositions d'Albert
     texteDeplie: 0, // fiche dont le texte complet est déplié
     email: null, // promesse de l'adresse de la personne connectée, quand il a fallu la demander à Grist
   };
@@ -206,12 +207,12 @@
     return `<div class="puces">${p.join("")}</div>`;
   }
   function carteHtml(f) {
-    const apercu = f.statut !== S.aQualifier && f.resume ? f.resume : f.extrait || f.pourquoi;
+    const apercu = f.resume || (f.ia && f.ia.resume) || f.extrait || f.pourquoi;
     const classes = ["carte", classeAxe(f), f.confirmation ? (M.attendConfirmation(etatLiseuse.modele.utilisateur, f) ? "en-cours" : "a-confirmer") : "", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
     return `<li class="${classes}" data-fiche="${f.id}" tabindex="0" aria-label="${esc(f.titre)}${f.lecture ? "" : ", non lue"}">
       <h3>${esc(f.titre)}</h3>
       <div class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f), f.texteDisponible ? "texte disponible" : ""].filter(Boolean).join(" · "))}</div>
-      ${apercu ? `<p class="apercu">${esc(apercu)}</p>` : ""}
+      ${apercu ? `<p class="apercu">${!f.resume && f.ia && f.ia.resume ? "<b>Albert :</b> " : ""}${esc(apercu)}</p>` : ""}
       ${pucesFiche(f)}</li>`;
   }
   function messageVide() {
@@ -267,6 +268,7 @@
     if (!f || f.statut === S.rejete) return message("Cette fiche n'est pas visible dans la liseuse (rejetée, ou réservée à un autre bureau).", true);
     etatLiseuse.ouverte = id;
     etatLiseuse.saisie = false;
+    etatLiseuse.reprise = 0;
     document.querySelectorAll(".carte.ouverte").forEach((c) => c.classList.remove("ouverte"));
     const carte = document.querySelector(`.carte[data-fiche="${id}"]`);
     if (carte) carte.classList.add("ouverte");
@@ -317,7 +319,8 @@
           ${retenue && f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}
           <section><p class="meta" id="etat-texte"></p>
             <details id="texte-complet"${etatLiseuse.texteDeplie === f.id ? " open" : ""} hidden><summary>Texte complet récupéré, sans sa mise en page</summary><div class="texte" id="texte-integral"></div></details>
-            ${d.relancer ? '<button type="button" class="lien" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}</section>
+            ${d.relancer ? '<button type="button" class="lien" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}
+            ${d.fournirTexte ? texteFourniHtml(f) : ""}</section>
           <section class="encart note"><h3>Ma note personnelle</h3>
             <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
             <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>
@@ -329,10 +332,91 @@
     afficherTexte(f);
   }
   const paragraphes = (texte) => String(texte).split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${esc(l)}</p>`).join("");
-  // L'essentiel, au centre de la fiche : le résumé de l'équipe, sinon l'extrait reçu, sinon le début du texte (rempli par afficherTexte)
+  const RESERVES = {
+    "Début du texte": "Faite sur le début du document seulement, car il est très long.",
+    Extrait: "Faite sur l'extrait seulement : le texte complet manque.",
+  };
+  // Texte que n8n n'a pas pu lire : l'agent le colle ou choisit un PDF, lu sur son poste
+  function texteFourniHtml(f) {
+    const manque = !f.texteDisponible || (f.ia && ["Extrait", "Titre seul"].includes(f.ia.base));
+    return `<details class="repli${manque ? " manque" : ""}" id="texte-fourni"><summary>${manque ? "Texte complet à fournir" : "Remplacer le texte"}</summary><div class="texte">
+      <p class="meta">Collez le texte de l'article, ou choisissez un PDF : il est lu sur votre poste, seul son texte est enregistré. Documents publics ou presse uniquement, rien d'interne.</p>
+      <textarea id="t-texte" rows="6" aria-label="Texte de l'article"></textarea>
+      <div class="actions"><button type="button" class="secondaire" data-geste="choisir-pdf">Choisir un PDF</button><input type="file" id="t-pdf" accept="application/pdf,.pdf" hidden>
+        <button type="button" class="principal" data-geste="fournir-texte">Enregistrer le texte</button></div></div></details>`;
+  }
+  async function lirePdf(fichier) {
+    message("Lecture du PDF…");
+    try {
+      const { texte, pages, coupe } = await LecturePdf.lire(fichier, etatLiseuse.modele.config.extraction.plafond_caracteres);
+      if (texte.replace(/\s/g, "").length < 50) return message("Ce PDF ne contient pas de texte lisible : c'est sans doute un document scanné.", true);
+      if (!$("t-texte")) return;
+      $("t-texte").value = texte;
+      etatLiseuse.saisie = true;
+      message(`PDF lu (${pages} page${pages > 1 ? "s" : ""}${coupe ? ", texte coupé car trop long" : ""}). Vérifiez le texte, puis enregistrez-le.`);
+    } catch (erreur) {
+      console.error(erreur);
+      message(erreur.name === "PasswordException" ? "Ce PDF est protégé par un mot de passe." : "PDF illisible : " + (erreur.message || erreur), true);
+    }
+  }
+  async function fournirTexte(f) {
+    const texte = $("t-texte").value.trim().slice(0, etatLiseuse.modele.config.extraction.plafond_caracteres);
+    if (texte.length < 50) { $("t-texte").focus(); return message("Collez d'abord le texte de l'article.", true); }
+    let ligne = 0;
+    if (f.texteDisponible) {
+      try { ligne = ((await lireEnregistrements(M.TABLES.textes, { Fiche: [f.id] }))[0] || {}).id || 0; }
+      catch (erreur) { console.error(erreur); return message("Lecture de l'ancien texte impossible : rien n'a été enregistré.", true); }
+    }
+    const albert = iaActive() && f.statut === S.aQualifier;
+    etatLiseuse.saisie = false;
+    const r = await ecrire(M.actionsTexteFourni(f, texte, ligne, albert), "Texte enregistré." + (albert ? " Albert préparera ses propositions dans le quart d'heure." : ""));
+    if (!r) etatLiseuse.saisie = true;
+  }
+
+  /* ---------- Propositions d'Albert (RG-10 à RG-12) ---------- */
+  const iaActive = () => !!etatLiseuse.modele.config.traitements.prequalification;
+  function propositionsHtml(f) {
+    if (f.statut !== S.aQualifier) return "";
+    if (f.iaStatut === "Demandée") return `<p class="propositions meta">Albert prépare ses propositions. Il passe tous les quarts d'heure, de 7 h à 21 h.</p>`;
+    const redemander = iaActive() ? '<button type="button" class="lien" data-geste="demander-ia">Redemander à Albert</button>' : "";
+    if (!f.ia) return iaActive() ? `<p class="propositions meta">Pas encore de proposition d'Albert. ${redemander.replace("Redemander", "Demander")}</p>` : "";
+    const lignes = [["Axe", f.ia.nomAxe], ["Intérêt", f.ia.interet], ["Tags", f.ia.libellesTags.join(", ")], ["Résumé", f.ia.resume ? "la synthèse affichée avec l'article" : ""]].filter(([, v]) => v);
+    return `<div class="propositions"><h4>Propositions d'Albert</h4>
+      ${lignes.length ? `<dl>${lignes.map(([n, v]) => `<dt>${n}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="meta">Albert n'a rien pu proposer${f.ia.base === "Titre seul" ? " à partir du titre seul : fournissez le texte" : ""}.</p>`}
+      <div class="actions">${lignes.length ? '<button type="button" data-geste="reprendre-ia">Reprendre ces propositions</button>' : ""}${redemander}</div></div>`;
+  }
+  // Remplit le formulaire sans rien enregistrer : l'agent corrige, puis retient
+  function reprendrePropositions(f) {
+    const { ia } = f;
+    if (ia.axe && [...$("q-axe").options].some((o) => o.value === String(ia.axe))) $("q-axe").value = String(ia.axe);
+    if (ia.interet) $("q-interet").value = ia.interet;
+    if (ia.resume) $("q-resume").value = ia.resume;
+    document.querySelectorAll('#qualification input[name="tags"]').forEach((c) => { if (ia.tags.includes(Number(c.value))) c.checked = true; });
+    etatLiseuse.reprise = f.id;
+    etatLiseuse.saisie = true;
+    montrerDemande();
+    message("Propositions reprises dans le formulaire : corrigez-les si besoin, puis retenez la fiche.");
+  }
+  // Trace dans Demandes_IA : ce que la proposition est devenue, et la version gardée. Un refus n'empêche pas de qualifier.
+  async function suivreProposition(f, issue, resume) {
+    if (!issue) return;
+    try {
+      const demandes = await lireEnregistrements(M.TABLES.demandes, { Fiche: [f.id], Statut: ["Proposée"] });
+      const actions = demandes.map((d) => ["UpdateRecord", M.TABLES.demandes, d.id, { Statut: issue, Version_validee: issue === "Validée" ? resume : "" }]);
+      if (actions.length) await Donnees.ecrire(actions);
+    } catch (erreur) {
+      console.warn("Suivi de la proposition d'Albert non enregistré", erreur);
+    }
+  }
+
+  // L'essentiel, au centre de la fiche : le résumé de l'équipe, sinon la synthèse d'Albert, sinon l'extrait reçu, sinon le début du texte (rempli par afficherTexte)
   function essentielHtml(f) {
     if (f.resume) return `<section class="encart resume essentiel"><h3>Résumé</h3>${paragraphes(f.resume)}</section>`;
-    if (f.extrait) return `<section class="encart extrait essentiel"><h3>Extrait</h3>${paragraphes(M.nettoyerTexte(f.extrait))}</section>`;
+    const extrait = f.extrait ? paragraphes(M.nettoyerTexte(f.extrait)) : "";
+    if (f.ia && f.ia.resume) return `<section class="encart ia essentiel"><h3>Synthèse proposée par Albert, à vérifier</h3>${paragraphes(f.ia.resume)}
+      ${RESERVES[f.ia.base] ? `<p class="reserve">${RESERVES[f.ia.base]}</p>` : ""}</section>
+      ${extrait ? `<details class="repli"><summary>Extrait fourni par la source</summary><div class="texte">${extrait}</div></details>` : ""}`;
+    if (extrait) return `<section class="encart extrait essentiel"><h3>Extrait</h3>${extrait}</section>`;
     return '<section class="encart extrait essentiel" id="debut-texte" hidden><h3>Début du texte</h3><div></div></section>';
   }
   async function afficherTexte(f) {
@@ -392,6 +476,7 @@
       ${f.confirmation ? `<p class="alerte" id="confirmation-demandee">${attente
         ? `<strong>En attente de confirmation ${destinataire}</strong>${M.aDemandeConfirmation(m.utilisateur, f) ? ", que vous avez demandée" : f.confirmationParNom ? ", demandée par " + demandeur : ""}.`
         : `<strong>${demandeur} vous demande de confirmer cette qualification.</strong> Relisez, corrigez si besoin, puis confirmez ou rejetez.`}${f.questionConfirmation ? `<br>Question : « ${esc(f.questionConfirmation)} »` : ""}</p>` : ""}
+      ${attente ? "" : propositionsHtml(f)}
       ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}
       ${champ("resume", "Résumé", `<textarea id="q-resume" rows="4" placeholder="Deux ou trois phrases, qui remplaceront l'extrait au centre de la fiche">${esc(f.resume || "")}</textarea>`)}
       <div class="grille">
@@ -442,15 +527,23 @@
     const q = lireQualification();
     if (!montrerErreurs($("qualification"), M.controlerQualification(q, etatLiseuse.modele.config))) return message("Il manque des informations pour retenir la fiche.", true);
     const nouveau = f.statut !== S.retenu;
-    const r = await ecrire([M.actionQualification(f.id, q, nouveau)],
+    const issue = M.issueProposition(f, q, etatLiseuse.reprise === f.id);
+    const r = await ecrire([M.actionQualification(f.id, q, nouveau, issue)],
       nouveau ? (etatLiseuse.onglet === "qualifier" ? `Fiche ${f.confirmation ? "confirmée et " : ""}retenue : elle quitte la file « À qualifier ».` : "Fiche retenue.") : "Qualification enregistrée.");
-    if (r) etatLiseuse.saisie = false;
+    if (r) {
+      etatLiseuse.saisie = false;
+      suivreProposition(f, issue, q.resume);
+    }
   }
   async function rejeter(f) {
     const motif = $("q-motif").value;
     if (!motif) { $("q-motif").focus(); return message("Choisissez le motif du rejet.", true); }
-    const r = await ecrire([M.actionRejet(f.id, motif)], `Fiche rejetée (${motif}) : elle n'apparaît plus dans le fil.`);
-    if (r) fermer();
+    const issue = M.issueProposition(f, null);
+    const r = await ecrire([M.actionRejet(f.id, motif, issue)], `Fiche rejetée (${motif}) : elle n'apparaît plus dans le fil.`);
+    if (r) {
+      fermer();
+      suivreProposition(f, issue, "");
+    }
   }
 
   // La fiche reste « À qualifier » ; elle passe en tête de la file du référent de son axe
@@ -469,6 +562,10 @@
       case "proposer": return ecrire([M.actionLecture(f, { propose: !(f.lecture && f.lecture.propose) })], f.lecture && f.lecture.propose ? "Proposition retirée." : "Proposée à l'animateur pour la newsletter.");
       case "note": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { note: $("note").value.trim() })], "Note enregistrée : vous seul la voyez.");
       case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Demande envoyée : le texte sera récupéré à nouveau dans quelques minutes.");
+      case "choisir-pdf": return $("t-pdf").click();
+      case "fournir-texte": return fournirTexte(f);
+      case "reprendre-ia": return reprendrePropositions(f);
+      case "demander-ia": etatLiseuse.saisie = false; return ecrire([M.actionDemanderIa(f.id)], "Demande envoyée : Albert passe tous les quarts d'heure, de 7 h à 21 h.");
       case "retenir": return retenir(f);
       case "rejeter": return rejeter(f);
       case "confirmation": return demanderConfirmation(f);
@@ -624,6 +721,7 @@
       if (g && f) geste(g.dataset.geste, f, g);
     });
     $("detail").addEventListener("input", (e) => { etatLiseuse.saisie = true; if (e.target.id === "q-axe") montrerDemande(); });
+    $("detail").addEventListener("change", (e) => { if (e.target.id === "t-pdf" && e.target.files[0]) { lirePdf(e.target.files[0]); e.target.value = ""; } });
     $("detail").addEventListener("toggle", (e) => { if (e.target.id === "texte-complet") etatLiseuse.texteDeplie = e.target.open ? etatLiseuse.ouverte : 0; }, true);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detail").hidden && !document.querySelector("dialog[open]")) fermer(); });
     $("formulaire-signaler").addEventListener("submit", envoyerSignalement);

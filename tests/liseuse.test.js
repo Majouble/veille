@@ -180,6 +180,85 @@ const { servir } = require('./banc.js');
     verif(await q.evaluate(() => window.TABLES_TEST.Lectures.id.length) === (cas.includes('sanslecture') ? 0 : 1), cas + ' : aucune ligne laissée');
     await q.close();
   }
+  // Albert : propositions affichées à part, reprises par un geste, texte manquant fourni par l'agent
+  async function pageAlbert(ia, proposition = true) {
+    const q = await navigateur.newPage({ viewport: { width: 1440, height: 900 } });
+    q.on('pageerror', (e) => erreurs.push(e.message));
+    await q.addInitScript(([valeurs, active]) => {
+      const attente = setInterval(() => {
+        if (!window.TABLES_TEST || !window.REST_TEST) return;
+        clearInterval(attente);
+        const F = window.TABLES_TEST.Fiches_veille, i = F.id.indexOf(6);
+        for (const [k, v] of Object.entries(valeurs)) { F[k] = F.id.map(() => null); F[k][i] = v; }
+        F.Extrait[i] = 'Extrait envoyé par la source.';
+        const C = window.TABLES_TEST.Config;
+        for (const k of Object.keys(C)) C[k].push({ id: 99, Cle: 'veille.traitements', Valeur: JSON.stringify({ extraction: true, prequalification: active }) }[k] ?? null);
+        window.TABLES_TEST.Demandes_IA = { id: [30], Fiche: [6], Statut: ['Proposée'] };
+        window.REST_TEST.Demandes_IA = [{ id: 30, fields: { Fiche: 6, Statut: 'Proposée' } }];
+      }, 1);
+    }, [ia, proposition]);
+    await q.goto(adresse); await q.waitForSelector('.carte');
+    await q.click('.onglets >> text=À qualifier');
+    await q.click('.carte >> text=Exercice de sûreté');
+    await q.waitForSelector('#qualification');
+    await q.waitForTimeout(400);
+    return q;
+  }
+  const derniers = (q, n) => q.evaluate((k) => window.ACTIONS_ENVOYEES.slice(-k), n);
+  const IA = { IA_statut: 'Proposée', IA_base: 'Extrait', IA_resume: 'Synthèse <d’Albert>.', IA_axe: 2, IA_tags: ['L', 2], IA_score: 3 };
+  let a = await pageAlbert(IA);
+  verif((await a.textContent('.essentiel')).includes('Synthèse <d’Albert>.') && (await a.textContent('.essentiel')).includes('extrait seulement'), 'Albert : synthèse au centre, échappée, avec sa réserve');
+  verif((await a.textContent('.propositions')).includes('3 Fort') && (await a.inputValue('#q-resume')) === '', 'Albert : propositions à part, formulaire intact');
+  verif((await a.textContent('#texte-fourni summary')).includes('à fournir'), 'texte complet à fournir annoncé');
+  const avantReprise = await a.evaluate(() => window.ACTIONS_ENVOYEES.length);
+  await a.click('[data-geste="reprendre-ia"]');
+  verif((await a.inputValue('#q-resume')) === 'Synthèse <d’Albert>.' && (await a.inputValue('#q-axe')) === '2' && (await a.inputValue('#q-interet')) === '3 Fort' && await a.isChecked('#qualification input[name="tags"][value="2"]'), 'reprendre remplit le formulaire');
+  verif(await a.evaluate(() => window.ACTIONS_ENVOYEES.length) === avantReprise, 'reprendre n\'enregistre rien');
+  await a.screenshot({ path: '/tmp/w/albert.png' });
+  await a.fill('#q-resume', 'Synthèse corrigée.');
+  await a.click('[data-geste="retenir"]');
+  await a.waitForFunction(() => window.ACTIONS_ENVOYEES.at(-1)[1] === 'Demandes_IA');
+  let [fiche, trace] = await derniers(a, 2);
+  verif(fiche[3].IA_statut === 'Validée' && fiche[3].Resume === 'Synthèse corrigée.' && JSON.stringify(trace) === JSON.stringify(['UpdateRecord', 'Demandes_IA', 30, { Statut: 'Validée', Version_validee: 'Synthèse corrigée.' }]), 'retenir : proposition validée, version gardée tracée');
+  await a.close();
+  a = await pageAlbert({ ...IA, IA_axe: 0 });
+  await a.selectOption('#q-axe', { index: 1 });
+  await a.click('[data-geste="retenir"]');
+  await a.waitForFunction(() => window.ACTIONS_ENVOYEES.at(-1)[1] === 'Demandes_IA');
+  verif((await derniers(a, 1))[0][3].Statut === 'Rejetée', 'retenir sans rien reprendre : proposition rejetée');
+  await a.close();
+  a = await pageAlbert({ IA_statut: 'Proposée', IA_base: 'Titre seul' });
+  verif((await a.textContent('.essentiel')).includes('Extrait envoyé') && (await a.textContent('.propositions')).includes('titre seul'), 'titre seul : pas de synthèse, le texte est demandé');
+  await a.click('#texte-fourni summary');
+  await a.click('[data-geste="fournir-texte"]');
+  verif((await a.textContent('#message')).includes('Collez d\'abord'), 'texte vide refusé');
+  const modele = await navigateur.newPage();
+  await modele.setContent('<p>' + 'Rapport sur la sûreté des écoles, première partie. '.repeat(8) + '</p><p style="break-before:page">Deuxième page du rapport.</p>');
+  const pdf = await modele.pdf();
+  await modele.setContent('<svg width="50" height="50"><rect width="50" height="50"/></svg>');
+  const scan = await modele.pdf();
+  await modele.close();
+  await a.setInputFiles('#t-pdf', { name: 'scan.pdf', mimeType: 'application/pdf', buffer: scan });
+  await a.waitForFunction(() => document.querySelector('#message').textContent.includes('scanné'));
+  verif((await a.inputValue('#t-texte')) === '', 'PDF scanné : dit, rien de rempli');
+  await a.setInputFiles('#t-pdf', { name: 'faux.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pas un pdf') });
+  await a.waitForFunction(() => document.querySelector('#message').textContent.includes('illisible'));
+  await a.setInputFiles('#t-pdf', { name: 'rapport.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await a.waitForFunction(() => document.querySelector('#t-texte').value);
+  const lu = await a.inputValue('#t-texte');
+  verif(lu.startsWith('Rapport sur la sûreté') && lu.includes('Deuxième page') && (await a.textContent('#message')).includes('2 pages'), 'PDF lu sur le poste : ' + lu.slice(0, 60));
+  await a.screenshot({ path: '/tmp/w/texte-fourni.png' });
+  await a.click('[data-geste="fournir-texte"]');
+  await a.waitForFunction(() => window.ACTIONS_ENVOYEES.at(-1)[3].IA_statut === 'Demandée');
+  [fiche, trace] = await derniers(a, 2);
+  verif(fiche[0] === 'AddRecord' || fiche[0] === 'UpdateRecord', 'texte rangé');
+  verif(fiche[1] === 'Textes' && fiche[3].Origine === 'Agent' && fiche[3].Texte === lu && trace[2] === 6, 'texte rangé dans Textes, Albert redemandé');
+  await a.waitForFunction(() => document.querySelector('.propositions')?.textContent.includes('prépare'));
+  verif(true, 'attente d\'Albert affichée');
+  await a.close();
+  a = await pageAlbert({}, false);
+  verif(!(await a.$('.propositions')) && !!(await a.$('#texte-fourni')), 'Albert désactivé : rien d\'affiché, le texte reste fournissable');
+  await a.close();
   // téléphone
   const t = await nouvellePage(390);
   await t.click('.carte >> text=Crues');

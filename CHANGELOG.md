@@ -1,5 +1,21 @@
 # Journal des versions
 
+## Préqualification par Albert : W1b, liseuse 0.1.0-alpha.14, administration 0.1.0-alpha.8, modèle 0.4.6 (22/12/2026)
+
+- W1b · Préqualification par Albert (nouveau) : tous les quarts d'heure de 7 h à 21 h, douze fiches à qualifier au plus. Albert
+  propose une synthèse, un axe, des tags (pris dans les listes du document, le reste est écarté) et un intérêt. Rien n'est écrit
+  dans la qualification, sauf l'axe pressenti s'il est vide. Une panne arrête le passage sans toucher à la collecte ; trois
+  erreurs sur une fiche, et elle n'est plus reprise que sur demande. Traces dans Demandes_IA.
+- Sans texte complet, Albert résume l'extrait et la fiche le dit ; avec le titre seul, il ne rédige pas de synthèse. Au-delà de
+  40 000 caractères, il ne lit que le début. Le « Pourquoi » et le nom des agents ne sont pas envoyés.
+- Liseuse : synthèse d'Albert au centre tant que l'équipe n'a pas écrit son résumé, propositions en tête de la qualification,
+  bouton « Reprendre ces propositions » qui remplit le formulaire sans enregistrer, « Redemander à Albert ».
+- Liseuse : « Texte complet à fournir », en collant le texte ou en choisissant un PDF lu sur le poste (pdf.js 6.5.438 dans `vendor/`).
+- W1a : un texte fourni par un agent n'est plus remplacé par un texte plus court. À réimporter.
+- Modèle 0.4.6 : Fiches_veille.IA_base, Demandes_IA.Contexte ; deux règles d'accès pour les contributeurs (fournir un texte,
+  valider ou écarter une proposition). À appliquer par l'administration : Installation, puis Accès.
+- Aucun essai encore avec la vraie API d'Albert : les réponses sont simulées dans les tests.
+
 ## Liseuse 0.1.0-alpha.13 (22/12/2026)
 
 - Au centre de la fiche : le résumé de l'équipe, sinon l'extrait reçu, sinon le début du texte récupéré. Le texte complet, qui

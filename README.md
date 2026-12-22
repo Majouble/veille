@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.11 (22/12/2026)**, pour le modèle de données v0.4.5.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.14 (22/12/2026)**, pour le modèle de données v0.4.6.
 
 ### Contenu
 
@@ -19,6 +19,7 @@ qualifier (contributeurs, référents et animateur), choisir ses sujets. Version
 | `liseuse/index.html` | La page du widget |
 | `liseuse/liseuse-moteur.js` | Les règles, sans affichage : fiches, droits, filtres, contrôles (RG-05, RG-18, RG-19), actions Grist |
 | `liseuse/liseuse.js` | L'affichage et les gestes |
+| `liseuse/lecture-pdf.js`, `vendor/pdfjs/` | Lecture d'un PDF sur le poste de l'agent (pdf.js 6.5.438, licence Apache 2.0), chargée au premier PDF |
 | `liseuse/liseuse.css` | La mise en forme, thème clair ou sombre |
 | `commun/outils.js`, `commun/donnees.js`, `commun/theme.js` | Fichiers communs du socle v2 de PRISME, repris tels quels (version 2.63.0-alpha.7) |
 | `commun/mise-a-jour.js`, `*/version.json` | Recharge un widget resté sur une ancienne version. À chaque version, changer ensemble `VERSION`, `version.json` et `index.html` (contrôlé par les tests) |
@@ -45,7 +46,7 @@ qualifier (contributeurs, référents et animateur), choisir ses sujets. Version
   jamais écrit dans la page).
 - Avant un signalement : `Liens_vus`, de la même façon, filtré sur le lien normalisé.
 - Écritures : `Lectures` (lu, favori, note, proposition), `Fiches_veille` (signalement, qualification,
-  relance), `Tags` (tag proposé), `Agents` (ses axes suivis). Les règles d'accès de Grist font foi : la liseuse ne fait
+  relance, demande à Albert), `Textes` (texte fourni par un agent), `Demandes_IA` (suite donnée à une proposition), `Tags` (tag proposé), `Agents` (ses axes suivis). Les règles d'accès de Grist font foi : la liseuse ne fait
   que masquer les gestes impossibles.
 
 ### Écart avec le contrat du socle
@@ -57,14 +58,14 @@ reporte là, et seulement là.
 ### Tester (dans une session Claude, le poste étant verrouillé)
 
 ```
-node tests/moteur.test.js      # règles : 44 vérifications
-node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 64 vérifications (Playwright)
+node tests/moteur.test.js      # règles : 47 vérifications
+node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 79 vérifications (Playwright)
 node tests/mise-a-jour.test.js # versions cohérentes et rechargement automatique : 11 vérifications (Playwright)
 ```
 
 ### Reporté
 
-Propositions d'Albert dans le volet de qualification (P2), dépôt d'une photo ou d'un document (P3), comparaison côte à
+Dépôt d'une photo ou d'un document (P3), comparaison côte à
 côte d'un doublon (un lien ouvre l'autre fiche).
 
 ## Administration
@@ -75,14 +76,14 @@ accès complet au document, puis suivre les onglets.
 
 | Onglet | Ce qu'il fait |
 | --- | --- |
-| Installation | Plan d'installation comparé au modèle v0.4.5 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
-| Accès | Les 70 règles des spécifications et l'attribut « Agent », mémo « Veille — … » ; sauvegarde préalable dans Config (clé `acces`) et restauration. |
+| Installation | Plan d'installation comparé au modèle v0.4.6 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
+| Accès | Les 72 règles des spécifications et l'attribut « Agent », mémo « Veille — … » ; sauvegarde préalable dans Config (clé `acces`) et restauration. |
 | Équipe et contrôles | Crée les lignes Utilisateurs manquantes ; contrôles des données de démarrage (source sans axe, site en double, axe sans suppléant actif…). |
 | Réglages | Les 19 clés de Config, format vérifié avant l'enregistrement ; publics et natures mettent à jour les listes de choix. |
 
 Tests : `node tests/administration.test.js` (28 vérifications sur un faux document vide) et
 `node -e "process.stdout.write(JSON.stringify(require('./administration/schema.js')))" > /tmp/schema.json && python3 tests/schema.test.py /tmp/schema.json`
-(syntaxe Python des 65 formules, conditions des règles et colonnes qu'elles citent : 533 vérifications).
+(syntaxe Python des 65 formules, conditions des règles et colonnes qu'elles citent : 547 vérifications).
 
 ## Workflows n8n
 
@@ -90,18 +91,23 @@ Tests : `node tests/administration.test.js` (28 vérifications sur un faux docum
 | --- | --- |
 | `n8n/W1_Collecte.json` | W1 · Collecte : relève les sources dues, compare à Liens_vus, crée les fiches, traite signalements et relances |
 | `n8n/W1a_Lecture_des_articles.json` | W1a · Lecture des articles : robots.txt, page ou PDF, texte dans Textes, fiche complétée |
+| `n8n/W1b_Prequalification_Albert.json` | W1b · Préqualification par Albert : synthèse, axe, tags et intérêt proposés, à valider par un agent |
 | `n8n/W2_Decouverte_des_sources.json` | W2 · Découverte des sources : trouve seul le mode de collecte d'une source active (flux déclaré, adresse courante de flux, plan du site, motif de lien, sinon suivi à la main) |
 | `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js` sont recopiés dans les nœuds qui en ont besoin) |
-| `n8n/construire.py` | Reconstruit les deux fichiers JSON à partir de `n8n/code/` |
-| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (31), simulation des nœuds Code de W1 et W1a (39) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`) |
+| `n8n/construire.py` | Reconstruit les fichiers JSON à partir de `n8n/code/` |
+| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (31), simulation des nœuds Code de W1 et W1a (42), de W1b (24) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`) |
 
 Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
 renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les
 spécifications, section « Installer W1 et W1a ».
 
+W1b tourne tous les quarts d'heure de 7 h à 21 h. Il lui faut un second identifiant, « Albert API » (Header Auth,
+`Authorization: Bearer <clé>`), le modèle dans Config (`veille.consignes_albert`) et
+`veille.traitements.prequalification` à `true`. Sans ce dernier réglage, il ne fait rien.
+
 W2 tourne toutes les 15 minutes de 7 h à 20 h, et sur webhook : dans Grist, un webhook sur la table Sources, colonne
 « prête » `A_decouvrir`, vers l'adresse du nœud « Source à découvrir (Grist) ». Renseigner aussi son nœud « Réglages ».
 
-Après une modification de `n8n/code/` : `python3 n8n/construire.py [W1] [W2]`, puis les tests. La reconstruction tire de nouveaux
+Après une modification de `n8n/code/` : `python3 n8n/construire.py [W1] [W1b] [W2]`, puis les tests. La reconstruction tire de nouveaux
 identifiants de nœuds et un nouveau chemin de webhook : réimporter les deux workflows et mettre à jour l'adresse du
 webhook dans Grist.

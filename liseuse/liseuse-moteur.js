@@ -6,16 +6,17 @@
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
      lireConfig, emailConnecte, preparer, droits, fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires,
-     actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi.
+     actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi,
+     issueProposition, actionDemanderIa, actionsTexteFourni.
    Utilise : rien (fonctions pures).
    ===================================================================== */
 (function (racine) {
   "use strict";
 
-  /* ---------- Noms du modèle v0.4.5 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
+  /* ---------- Noms du modèle v0.4.6 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
   const TABLES = {
     fiches: "Fiches_veille", lectures: "Lectures", utilisateurs: "Utilisateurs", agents: "Agents", axes: "Axes",
-    tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus",
+    tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus", demandes: "Demandes_IA",
   };
   const COLONNES = {
     fiche: {
@@ -27,6 +28,7 @@
       publics: "Publics", interet: "Interet", usages: "Usages", statut: "Statut", motifRejet: "Motif_rejet",
       commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
       aTraiter: "A_traiter",
+      iaStatut: "IA_statut", iaBase: "IA_base", iaResume: "IA_resume", iaAxe: "IA_axe", iaTags: "IA_tags", iaScore: "IA_score",
       confirmationDemandee: "Confirmation_demandee", questionConfirmation: "Question_confirmation", confirmationPar: "Confirmation_par", confirmationParNom: "Confirmation_par_nom",
     },
     lecture: { agentEmail: "Agent_email", fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter" },
@@ -51,6 +53,7 @@
     liseuse: { lot_cartes: 30, periode_jours: 30 }, signalement: { pourquoi_max: 280, extrait_en_contenu: 2000 },
     dedoublonnage: { parametres_suivi: ["utm_", "xtor", "at_", "fbclid", "gclid"] },
     qualification_obligatoires: ["axe"],
+    traitements: { extraction: true, prequalification: false }, extraction: { plafond_caracteres: 100000 },
   };
 
   /* ---------- Lecture des tables (format colonnes de fetchTable) ---------- */
@@ -154,10 +157,18 @@
         questionConfirmation: f[F.questionConfirmation] || "", confirmationPar: ref(f[F.confirmationPar]), confirmationParNom: f[F.confirmationParNom] || "",
       };
       fiche.confirmation = fiche.statut === VALEURS.statuts.aQualifier && !!f[F.confirmationDemandee];
+      // Propositions d'Albert (RG-10) : à part, tant qu'un agent ne les a pas reprises
+      fiche.iaStatut = f[F.iaStatut] || "";
+      const tagsIa = liste(f[F.iaTags]).map((id) => parTag.get(id)).filter(Boolean);
+      const axeIa = parAxe.get(ref(f[F.iaAxe]));
+      fiche.ia = fiche.iaStatut !== "Proposée" ? null : {
+        resume: f[F.iaResume] || "", base: f[F.iaBase] || "", axe: axeIa ? axeIa.id : 0, nomAxe: axeIa ? axeIa.nom : "",
+        tags: tagsIa.map((g) => g.id), libellesTags: tagsIa.map((g) => g.libelle), interet: VALEURS.interets[Number(f[F.iaScore]) - 1] || "",
+      };
       fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
       fiche.lecture = lectures.get(fiche.id) || null;
       fiche.dateTri = fiche.collecteLe || fiche.datePublication || 0;
-      fiche.recherche = normaliserTexte([fiche.titre, fiche.extrait, fiche.resume, fiche.commentaire, fiche.libellesTags.join(" "), source ? source.nom : ""].join(" "));
+      fiche.recherche = normaliserTexte([fiche.titre, fiche.extrait, fiche.resume, fiche.commentaire, fiche.ia ? fiche.ia.resume : "", fiche.libellesTags.join(" "), source ? source.nom : ""].join(" "));
       return fiche;
     });
     // colonnes de la confirmation absentes : document installé avant le modèle 0.4.4, la liseuse n'en propose pas
@@ -177,6 +188,7 @@
       signaler: !!utilisateur && (animateur || contributeur),
       fileAQualifier: !!utilisateur && (animateur || contributeur || utilisateur.axesReferent.length > 0),
       qualifier: qualifiable && (animateur || referent || contributeur),
+      fournirTexte: qualifiable && (animateur || contributeur),
       relancer: !!fiche && !!fiche.lien && (animateur || referent || (contributeur && fiche.statut !== VALEURS.statuts.archive)),
     };
   }
@@ -292,9 +304,24 @@
     };
   }
   // retenir : statut Retenu ; enregistrer : mêmes champs, statut inchangé (correction d'une fiche déjà retenue)
-  const actionQualification = (ficheId, q, retenir) =>
-    ["UpdateRecord", TABLES.fiches, ficheId, { ...champsQualification(q), ...(retenir ? { [F.statut]: VALEURS.statuts.retenu, [F.motifRejet]: "" } : {}) }];
-  const actionRejet = (ficheId, motif) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.statut]: VALEURS.statuts.rejete, [F.motifRejet]: motif }];
+  // issue : ce que devient la proposition d'Albert (« Validée », « Rejetée »), vide s'il n'y en avait pas
+  const actionQualification = (ficheId, q, retenir, issue) =>
+    ["UpdateRecord", TABLES.fiches, ficheId, { ...champsQualification(q), ...(retenir ? { [F.statut]: VALEURS.statuts.retenu, [F.motifRejet]: "" } : {}), ...(issue ? { [F.iaStatut]: issue } : {}) }];
+  const actionRejet = (ficheId, motif, issue) => ["UpdateRecord", TABLES.fiches, ficheId,
+    { [F.statut]: VALEURS.statuts.rejete, [F.motifRejet]: motif, ...(issue ? { [F.iaStatut]: issue } : {}) }];
+  // Validée si l'agent a repris quelque chose de la proposition, même corrigé ensuite ; q absent : fiche rejetée
+  function issueProposition(fiche, q, reprise) {
+    if (!fiche.ia) return "";
+    const pareil = (a, b) => !!a && normaliserTexte(a) === normaliserTexte(b);
+    return q && (reprise || pareil(fiche.ia.resume, q.resume) || (fiche.ia.axe && fiche.ia.axe === Number(q.axe))) ? "Validée" : "Rejetée";
+  }
+  const actionDemanderIa = (ficheId) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.iaStatut]: "Demandée" }];
+  // Texte collé ou tiré d'un PDF par un agent : une seule ligne de Textes par fiche, puis Albert repasse
+  function actionsTexteFourni(fiche, texte, ligneTexte, preparerIa) {
+    const champs = { Texte: texte, Origine: "Agent", Lu_le: Math.floor(Date.now() / 1000), Article_payant: false };
+    return [ligneTexte ? ["UpdateRecord", TABLES.textes, ligneTexte, champs] : ["AddRecord", TABLES.textes, null, { Fiche: fiche.id, ...champs }],
+      ...(preparerIa ? [actionDemanderIa(fiche.id)] : [])];
+  }
   // demander confirmation : la qualification déjà saisie est gardée, pour que le référent n'ait qu'à la relire ; statut inchangé
   const actionConfirmation = (ficheId, q, question) => ["UpdateRecord", TABLES.fiches, ficheId,
     { ...champsQualification(q), [F.confirmationDemandee]: true, [F.questionConfirmation]: String(question || "").trim() }];
@@ -313,7 +340,7 @@
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
     fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
-    aDemandeConfirmation,
+    aDemandeConfirmation, issueProposition, actionDemanderIa, actionsTexteFourni,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

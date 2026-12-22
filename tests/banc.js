@@ -44,7 +44,7 @@ function servir() {
       if (u === '/liseuse/' || u === '/liseuse/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pageAvec(tablesPour(req.url))); }
       const f = path.join(racine, u);
       if (!f.startsWith(racine) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript; charset=utf-8' : f.endsWith('.css') ? 'text/css' : 'text/plain' });
+      res.writeHead(200, { 'content-type': /\.m?js$/.test(f) ? 'text/javascript; charset=utf-8' : f.endsWith('.css') ? 'text/css' : 'text/plain' });
       res.end(fs.readFileSync(f));
     }).listen(0, () => ok(s));
   });

@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.5 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.6 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.5";
+  const VERSION_MODELE = "0.4.6";
 
   const TABLES = [
     { id: "Agents", colonnes: [
@@ -119,6 +119,7 @@
       {"id": "Doublon_de", "type": "Ref:Fiches_veille", "formule": "avant = [f for f in Fiches_veille.lookupRecords(Lien_normalise=$Lien_normalise) if f.id < $id] if $Lien_normalise else []\nreturn avant[0] if avant else $Canonique_de"},
       {"id": "Proche_de", "type": "Ref:Fiches_veille"},
       {"id": "IA_statut", "type": "Choice", "choix": ["Demandée", "Proposée", "Validée", "Rejetée"]},
+      {"id": "IA_base", "type": "Choice", "choix": ["Texte complet", "Début du texte", "Extrait", "Titre seul"]},
       {"id": "IA_resume", "type": "Text"},
       {"id": "IA_axe", "type": "Ref:Axes"},
       {"id": "IA_tags", "type": "RefList:Tags"},
@@ -193,6 +194,7 @@
       {"id": "Statut", "type": "Choice", "choix": ["En attente", "Proposée", "Validée", "Rejetée", "Erreur"]},
       {"id": "Modele", "type": "Text"},
       {"id": "Version_consigne", "type": "Text"},
+      {"id": "Contexte", "type": "Text"},
       {"id": "Reponse", "type": "Text"},
       {"id": "Valide_par", "type": "Ref:Agents", "initiale": "Agents.lookupOne(Email=user.Email)", "declencheur": "Statut"},
       {"id": "Version_validee", "type": "Text"},
@@ -272,7 +274,7 @@
     "veille.purge_textes_rejetes_mois": 3,
     "veille.archivage_mois": 12,
     "veille.rythme_digest": { jour: "lundi", heure: "07:00" },
-    "veille.consignes_albert": { modele: null, version: "1", prequalification: "" },
+    "veille.consignes_albert": { modele: "openweight-large", version: "1", prequalification: "" },
     "veille.rubriques": [
       { nom: "À la une", nature: null }, { nom: "Ce qui change", nature: "Réglementaire et normatif" },
       { nom: "Sur le terrain", nature: "Opérationnel" }, { nom: "Pour aller plus loin", nature: "Stratégique et analyse" },
@@ -320,6 +322,7 @@
       [AUTRE_BUREAU, "-CRUD", "texte d'une fiche interne à un autre bureau"],
       [rejeteCache("Statut_fiche"), "-R", "texte d'une fiche rejetée (RG-38)"],
       [AUTOMATE_OU_ANIMATEUR, "+CRUD", "n8n et animateur : textes, relectures et purges (RG-36, RG-37)"],
+      [`${ROLE("Contributeur")} and newRec.Origine == "Agent"`, "+CU", "contributeur : fournit le texte qu'n8n n'a pas pu lire"],
     ] },
     { table: "Liens_vus", colonnes: "*", regles: [...tete("Liens_vus"),
       [AUTOMATE_OU_ANIMATEUR, "+CRUD", "n8n et animateur : mémoire des liens (RG-01, RG-35)"],
@@ -354,6 +357,9 @@
       [ROLE("Automate"), "+C", "n8n : écrit le journal (RG-30)"],
       [ROLE("Animateur"), "+RD", "animateur : lit et purge le journal"],
       [NON_PROPRIETAIRE, "-CRUD", "journal réservé à l'animateur"],
+    ] },
+    { table: "Demandes_IA", colonnes: "Statut,Version_validee,Valide_par", regles: [
+      [`${ROLE("Contributeur")} and user.Agent.Actif`, "+U", "contributeur : valide ou écarte une proposition d'Albert (RG-10)"],
     ] },
     { table: "Demandes_IA", colonnes: "*", regles: [...tete("Demandes_IA"), [AUTOMATE_OU_ANIMATEUR, "+CRU", "n8n et animateur : demandes à Albert (P2)"]] },
     { table: "Notifications", colonnes: "*", regles: [...tete("Notifications"), [AUTOMATE_OU_ANIMATEUR, "+CRU", "n8n et animateur : envois (P2)"]] },

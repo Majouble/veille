@@ -11,6 +11,7 @@ eq(ids({ onglet: 'sujets' }), [1, 2, 6], 'mes sujets');
 eq(ids({ onglet: 'favoris' }), [1], 'favoris');
 eq(ids({ onglet: 'qualifier' }), [2, 6, 5], 'file : confirmations pour moi, mes axes, puis les autres');
 eq(M.confirmationsPourMoi(m).map((f) => f.id), [2], 'confirmation pour le référent');
+eq([M.attendConfirmation(m.utilisateur, m.parFiche.get(2)), M.attendConfirmation({ ...m.utilisateur, axesReferent: [] }, m.parFiche.get(2)), M.attendConfirmation({ ...m.utilisateur, role: 'Animateur', axesReferent: [] }, m.parFiche.get(2))], [false, true, true], 'le référent confirme, les autres attendent');
 eq(M.confirmationsPourMoi({ ...m, utilisateur: { ...m.utilisateur, axesReferent: [] } }), [], 'confirmation : pas pour un non-référent');
 eq(ids({ onglet: 'fonds', statut: 'qualifiees' }), [1, 4], 'statut qualifiées');
 eq(ids({ onglet: 'fonds', statut: 'aqualifier' }), [5, 2, 6], 'statut à qualifier');

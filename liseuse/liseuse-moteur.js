@@ -169,6 +169,8 @@
   }
   // Fiche confiée à la personne : référent de son axe, ou animateur pour une fiche sans axe (RG-39)
   const estConfiee = (u, f) => !!u && (f.axeFile ? u.axesReferent.includes(f.axeFile) : u.role === "Animateur");
+  // Confirmation demandée : le référent (ou l'animateur, sans axe) confirme ; les autres attendent, ou annulent la demande
+  const attendConfirmation = (u, f) => f.confirmation && !estConfiee(u, f);
   const confirmationsPourMoi = (modele) => modele.fiches.filter((f) => f.confirmation && estConfiee(modele.utilisateur, f));
 
   /* ---------- Fil : onglet, filtres, recherche, tri ---------- */
@@ -277,7 +279,7 @@
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, preparer, droits,
     fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
-    actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi,
+    actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, attendConfirmation,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

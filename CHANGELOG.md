@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.9 (22/12/2026)
+
+- Confirmation demandée : l'écran du référent se distingue de celui des autres. Le référent de l'axe (l'animateur pour une
+  fiche sans axe) voit « À confirmer par vous », qui la lui demande, et le bouton « Confirmer et retenir ».
+- Les autres voient « En attente de confirmation » : ni « Retenir » ni « Rejeter » tant que la demande n'est pas annulée.
+  C'est un guidage de la liseuse ; les règles d'accès de Grist ne l'imposent pas.
+- Le référent de l'axe choisi n'a plus de bouton pour se demander confirmation à lui-même.
+
 ## Liseuse 0.1.0-alpha.8 et administration 0.1.0-alpha.7 (22/12/2026)
 
 - Mise à jour immédiate : à l'ouverture, chaque widget lit son `version.json` sans cache et se recharge de lui-même si une

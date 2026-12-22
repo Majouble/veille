@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.8 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.9 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -157,7 +157,8 @@
     const p = [];
     if (f.statut === S.aQualifier) {
       p.push('<span class="puce attente">À qualifier</span>');
-      if (f.confirmation) p.push('<span class="puce confirmation">Confirmation demandée</span>');
+      if (f.confirmation) p.push(M.attendConfirmation(etatLiseuse.modele.utilisateur, f)
+        ? '<span class="puce attente">En attente de confirmation</span>' : '<span class="puce confirmation">À confirmer par vous</span>');
       if (f.nomAxe) p.push(`<span class="puce grise">Axe pressenti : ${esc(f.nomAxe)}</span>`);
     } else {
       if (f.nomAxe) p.push(`<span class="puce">${esc(f.nomAxe)}</span>`);
@@ -275,6 +276,7 @@
         <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
         <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>`;
     zone.scrollTop = 0;
+    montrerDemande();
     afficherTexte(f);
   }
   async function afficherTexte(f) {
@@ -316,11 +318,17 @@
     const exigees = M.obligatoires(m.config);
     const marque = (id) => (exigees.includes(id) && id !== "commentaire" ? " (obligatoire)" : "");
     const champ = (id, libelle, html) => `<label class="champ" data-champ="${id}"><span>${libelle}${marque(id)}</span>${html}<span class="erreur" data-erreur="${id}"></span></label>`;
+    const attente = M.attendConfirmation(m.utilisateur, f);
+    const aConfirmer = f.confirmation && !attente;
+    const demandeur = f.confirmationParNom ? esc(f.confirmationParNom) : "Un collègue";
+    const destinataire = f.nomAxe ? `du référent de l'axe « ${esc(f.nomAxe)} »` : "de l'animateur (fiche sans axe)";
     const selection = (id, valeurs, valeur) => `<select id="q-${id}">${options(valeurs, valeur, "—")}</select>`;
-    return `<section class="qualification" id="qualification"><h3>Qualification</h3>
+    return `<section class="qualification${aConfirmer ? " a-confirmer" : ""}" id="qualification"><h3>${aConfirmer ? "Qualification à confirmer" : "Qualification"}</h3>
       ${f.doublonDe ? `<p class="alerte">Doublon de ${lienFiche(f.doublonDe, "cette fiche")} : à rejeter avec le motif « Doublon ».</p>` : ""}
       ${f.procheDe ? `<p class="alerte">Titre très proche de ${lienFiche(f.procheDe, "cette fiche")} : comparez avant de retenir.</p>` : ""}
-      ${f.confirmation ? `<p class="alerte" id="confirmation-demandee"><strong>Confirmation demandée${f.confirmationParNom ? " par " + esc(f.confirmationParNom) : ""}</strong>${f.questionConfirmation ? " : " + esc(f.questionConfirmation) : ""}</p>` : ""}
+      ${f.confirmation ? `<p class="alerte" id="confirmation-demandee">${attente
+        ? `<strong>En attente de confirmation ${destinataire}</strong>${f.confirmationParNom ? ", demandée par " + demandeur : ""}.`
+        : `<strong>${demandeur} vous demande de confirmer cette qualification.</strong> Relisez, corrigez si besoin, puis confirmez ou rejetez.`}${f.questionConfirmation ? `<br>Question : « ${esc(f.questionConfirmation)} »` : ""}</p>` : ""}
       <div class="grille">
         ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}
         ${champ("nature", "Nature", selection("nature", m.config.natures.map((n) => [n, n]), f.nature))}
@@ -334,15 +342,25 @@
         <div class="actions"><input id="q-nouveau-tag" placeholder="Proposer un tag" aria-label="Proposer un tag"><button type="button" class="secondaire" data-geste="proposer-tag">Proposer</button></div></fieldset>
       ${champ("resume", "Résumé", `<textarea id="q-resume" rows="3">${esc(f.resume || "")}</textarea>`)}
       ${champ("commentaire", "Commentaire d'analyste (le « et alors ? » pour nos publics)", `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
-      <div class="actions">
-        <button type="button" class="principal" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : "Retenir"}</button>
+      ${attente ? "" : `<div class="actions">
+        <button type="button" class="principal" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : aConfirmer ? "Confirmer et retenir" : "Retenir"}</button>
         <span class="espace"></span>
         <select id="q-motif" aria-label="Motif du rejet">${options(V.motifsRejet.map((v) => [v, v]), f.doublonDe ? "Doublon" : "", "Motif du rejet…")}</select>
         <button type="button" data-geste="rejeter">Rejeter</button>
-      </div>
-      ${m.confirmationInstallee && f.statut === S.aQualifier ? `<div class="actions"><input id="q-question" value="${esc(f.questionConfirmation)}" placeholder="Question au référent (facultative)" aria-label="Question au référent de l'axe (facultative)">
+      </div>`}
+      ${m.confirmationInstallee && f.statut === S.aQualifier && !aConfirmer ? `<p class="meta" id="q-referent" hidden>Vous êtes le référent de cet axe : retenez ou rejetez directement, sans demander confirmation.</p>
+        <div class="actions" id="q-demande"><input id="q-question" value="${esc(f.questionConfirmation)}" placeholder="Question au référent (facultative)" aria-label="Question au référent de l'axe (facultative)">
         <button type="button" class="secondaire" data-geste="confirmation">${f.confirmation ? "Mettre à jour la demande" : "Demander confirmation"}</button>
-        ${f.confirmation ? '<button type="button" class="secondaire" data-geste="annuler-confirmation">Annuler la demande</button>' : ""}</div>` : ""}</section>`;
+        ${f.confirmation ? '<button type="button" class="secondaire" data-geste="annuler-confirmation">Annuler la demande</button>' : ""}</div>
+        ${attente ? '<p class="meta">Pour retenir ou rejeter sans attendre, annulez d\'abord la demande.</p>' : ""}` : ""}</section>`;
+  }
+  // Se demander confirmation à soi-même n'a pas de sens : l'axe choisi décide de ce qui s'affiche
+  function montrerDemande() {
+    if (!$("q-demande")) return;
+    const f = etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte);
+    const referent = !!f && !f.confirmation && etatLiseuse.modele.utilisateur.axesReferent.includes(Number($("q-axe").value));
+    $("q-demande").hidden = referent;
+    $("q-referent").hidden = !referent;
   }
   function lireQualification() {
     const valeur = (id) => ($("q-" + id) ? $("q-" + id).value : "");
@@ -362,7 +380,7 @@
     if (!montrerErreurs($("qualification"), M.controlerQualification(q, etatLiseuse.modele.config))) return message("Il manque des informations pour retenir la fiche.", true);
     const nouveau = f.statut !== S.retenu;
     const r = await ecrire([M.actionQualification(f.id, q, nouveau)],
-      nouveau ? (etatLiseuse.onglet === "qualifier" ? "Fiche retenue : elle quitte la file « À qualifier »." : "Fiche retenue.") : "Qualification enregistrée.");
+      nouveau ? (etatLiseuse.onglet === "qualifier" ? `Fiche ${f.confirmation ? "confirmée et " : ""}retenue : elle quitte la file « À qualifier ».` : "Fiche retenue.") : "Qualification enregistrée.");
     if (r) etatLiseuse.saisie = false;
   }
   async function rejeter(f) {
@@ -541,7 +559,7 @@
       const f = etatLiseuse.modele && etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte);
       if (g && f) geste(g.dataset.geste, f, g);
     });
-    $("detail").addEventListener("input", () => (etatLiseuse.saisie = true));
+    $("detail").addEventListener("input", (e) => { etatLiseuse.saisie = true; if (e.target.id === "q-axe") montrerDemande(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detail").hidden && !document.querySelector("dialog[open]")) fermer(); });
     $("formulaire-signaler").addEventListener("submit", envoyerSignalement);
     $("formulaire-signaler").addEventListener("input", (e) => { if (e.target.id === "s-pourquoi") compterPourquoi(); });

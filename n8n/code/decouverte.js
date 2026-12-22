@@ -1,5 +1,6 @@
 // ===== Découverte d'une source : flux déclarés, adresses courantes, plans du site, motif de lien =====
-const CHEMINS_FLUX = ['/feed', '/rss', '/rss.xml', '/feed.xml', '/atom.xml', '/index.xml'];
+// « /feed/ » avec sa barre finale : certains sites (CERT-FR) ne répondent pas à « /feed », les autres redirigent
+const CHEMINS_FLUX = ['/feed/', '/rss', '/rss.xml', '/feed.xml', '/atom.xml', '/index.xml'];
 function fluxDeclares(html, base) {
   const res = [];
   for (const m of String(html ?? '').matchAll(/<link\b[^>]*>/gi)) {
@@ -8,6 +9,15 @@ function fluxDeclares(html, base) {
       const lien = absolu(a.href, base);
       if (lien && !res.includes(lien) && !/comments?\/feed|commentaires/i.test(lien)) res.push(lien);
     }
+  }
+  return res.slice(0, 3);
+}
+// Liens ordinaires de la page d'accueil qui ont l'air de mener à un flux (« RSS » en pied de page)
+function liensDeFlux(html, base) {
+  const res = [];
+  for (const m of String(html ?? '').matchAll(/<a\b([^>]*)>/gi)) {
+    const lien = absolu(attributs(m[1]).href, base);
+    if (lien && /\/(feeds?|rss|atom)\b|\b(rss|feeds?|atom)\.xml|\.rss\b/i.test(lien) && !/comments?\/feed/i.test(lien) && !res.includes(lien)) res.push(lien);
   }
   return res.slice(0, 3);
 }

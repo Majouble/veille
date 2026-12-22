@@ -8,6 +8,8 @@
   dans `data`). Sans cela, aucun flux n'était lisible et les robots.txt étaient ignorés.
 - W1a : le texte est rangé par ajout ou modification simple, dans la même écriture que la fiche. L'écriture « ajouter ou
   modifier » de Grist est refusée à un compte dont l'accès dépend des lignes, et l'erreur n'était pas signalée dans le bilan.
+- W1a : un article ajouté par une personne est lu sans tenir compte du robots.txt ; la collecte automatique le respecte toujours.
+- W2 : essaie `/feed/` avec sa barre finale et suit les liens RSS ordinaires de la page d'accueil (cas du CERT-FR).
 - Les tests exécutent désormais les nœuds dans un contexte isolé qui n'offre que ce que n8n fournit (`n8n/tests/bac.js`).
 - Les trois workflows sont à réimporter.
 

@@ -13,7 +13,7 @@ if (!interdit) {
   const declares = fluxDeclares(accueil, s.site);
   candidats = declares.length
     ? declares.map((url) => ({ sorte: 'declare', url }))
-    : CHEMINS_FLUX.map((p) => ({ sorte: 'courant', url: absolu(p, s.site) }));
+    : [...new Set([...liensDeFlux(accueil, s.site), ...CHEMINS_FLUX.map((p) => absolu(p, s.site))])].map((url) => ({ sorte: 'courant', url }));
   const plans = plansDeclares(robots, s.site);
   for (const url of plans.length ? plans : [absolu('/sitemap.xml', s.site)]) candidats.push({ sorte: 'plan', url });
 }

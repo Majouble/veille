@@ -59,4 +59,8 @@ eq(r.champs.Mode_collecte, 'Manuel', 'rien d\'exploitable : manuel');
 // 7. site injoignable : le mode n'est pas touché
 r = scenario('https://g.fr', null, null, {});
 eq(['Mode_collecte' in r.champs, /^Site injoignable/.test(r.champs.Etat_flux)], [false, true], 'site injoignable');
+// flux annoncé par un simple lien, et adresses inconnues qui répondent par une page « introuvable » sans code d'erreur
+const introuvable = '<html><body>Page introuvable</body></html>';
+const lie = scenario('https://k.fr', '', '<a href="/flux-rss/">Flux RSS</a><a href="/avis/feed/">Avis</a>', { 'https://k.fr/avis/feed/': flux(3), 'https://k.fr/feed/': introuvable, 'https://k.fr/rss': introuvable });
+eq([lie.cands[0], lie.cands[1], lie.champs.Mode_collecte, lie.champs.Flux], ['https://k.fr/avis/feed/', 'https://k.fr/feed/', 'Flux RSS', 'https://k.fr/avis/feed/'], 'flux trouvé par un lien de la page');
 console.log(ok, 'réussis,', ko, 'échecs');

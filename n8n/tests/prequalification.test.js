@@ -40,6 +40,8 @@ eq(depart([
   [6, { IA_statut: 'Demandée', Collecte_le: now - 9 * 86400 }], [7, { Doublon_de: 1, Texte_disponible: true }], [8, { Titre: 'Sans titre (x.fr)' }],
   [9, { Texte_disponible: true }], [10, { IA_statut: 'Validée', Texte_disponible: true }]],
 [[50, { Fiche: 9 }], [51, { Fiche: 9 }], [52, { Fiche: 9 }], [53, { Fiche: 0, Erreur: 'x' }]]), [6, 1, 3, 5], 'fiches choisies, demandées d\'abord');
+eq(depart([[1, { IA_statut: 'Proposée', IA_base: 'Titre seul', Extrait: 'e'.repeat(150) }], [2, { IA_statut: 'Proposée', IA_base: 'Titre seul', Extrait: 'court' }],
+  [3, { IA_statut: 'Proposée', IA_base: 'Extrait', Extrait: 'e'.repeat(150) }], [4, { IA_statut: 'Rejetée', IA_base: 'Titre seul', Extrait: 'e'.repeat(150) }]]), [1], 'reprise quand un extrait arrive après le titre seul');
 eq(depart(Array.from({ length: 30 }, (_, i) => [i + 1, { Texte_disponible: true }])).length, 12, 'douze fiches par passage');
 eq(depart([]), [], 'aucune fiche');
 sorties['Lire les fiches'] = records([[1, { Titre: 'T' }]]);

@@ -24,7 +24,7 @@ function lireFlux(xml, base) {
       lien: absolu(lien || (/^https?:/.test(guid) ? guid : ''), base),
       guid,
       date: lireDate(balise(b, 'pubDate') || balise(b, 'published') || balise(b, 'dc:date') || balise(b, 'updated')),
-      extrait: texteBrut(decoder(balise(b, 'description') || balise(b, 'summary'))),
+      extrait: texteBrut(decoder(balise(b, 'description') || balise(b, 'dc:description') || balise(b, 'summary'))),
       contenu: texteBrut(decoder(contenu)),
     };
   }).filter((e) => e.lien);

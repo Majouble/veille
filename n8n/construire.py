@@ -4,7 +4,7 @@ import json, uuid, pathlib, sys
 CIBLES = set(sys.argv[1:]) or {'W1', 'W1b', 'W2'}
 R = pathlib.Path(__file__).resolve().parent
 C = R / 'code'
-MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'decouverte']}
+MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'matiere', 'decouverte']}
 
 def code(fichier, modules=(), chaque=False):
     corps = (C / fichier).read_text()
@@ -236,12 +236,12 @@ lectures = [("Lire les fiches", 'Fiches_veille', [('filter', '{"Statut":["À qua
 for i, (nom, table, requete) in enumerate(lectures):
     p, x = grist('GET', f'/tables/{table}/records', RB, requete=requete, retry=True)
     b.n(nom, 'n8n-nodes-base.httpRequest', HTTPV, p, [880 + 220 * i, 300], **x)
-b.n("Choisir les fiches", 'n8n-nodes-base.code', CODEV, code('w1b/choisir_fiches.js', ['outils']), [1980, 300])
+b.n("Choisir les fiches", 'n8n-nodes-base.code', CODEV, code('w1b/choisir_fiches.js', ['outils', 'matiere']), [1980, 300])
 b.n("Une fiche à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [2200, 300])
 b.n("Bilan", 'n8n-nodes-base.code', CODEV, code('w1b/bilan.js'), [2420, 100])
 p, x = grist('GET', '/tables/Textes/records', RB, requete=[('filter', '={{ JSON.stringify({ Fiche: [$json.fiche.id] }) }}')], retry=True)
 b.n("Lire le texte", 'n8n-nodes-base.httpRequest', HTTPV, p, [2420, 400], **x)
-b.n("Préparer la demande", 'n8n-nodes-base.code', CODEV, code('w1b/preparer_demande.js', ['outils'], True), [2640, 400])
+b.n("Préparer la demande", 'n8n-nodes-base.code', CODEV, code('w1b/preparer_demande.js', ['outils', 'matiere'], True), [2640, 400])
 b.n("Demander à Albert", 'n8n-nodes-base.httpRequest', HTTPV,
     {'method': 'POST', 'url': '={{ ' + RB + '.albert }}/chat/completions', 'authentication': 'genericCredentialType', 'genericAuthType': 'httpHeaderAuth',
      'sendBody': True, 'contentType': 'json', 'specifyBody': 'json', 'jsonBody': '={{ JSON.stringify($json.corps) }}', 'options': {'timeout': 120000}},

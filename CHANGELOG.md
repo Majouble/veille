@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Workflows n8n W1 et W1b (22/12/2026, soir)
+
+- Correction, W1 : le résumé des flux qui le rangent dans `dc:description` (les quatre flux de Vie publique) était perdu. Il est lu,
+  et reporté au relevé suivant sur les fiches à qualifier déjà créées sans extrait, tant que l'article est dans le flux.
+- W1b : reprend une fiche traitée sur son titre seul quand un extrait arrive. Un extrait suffit à partir de 120 caractères (200 avant).
+- W1 et W1b sont à réimporter. Les pages de Vie publique restent illisibles pour n8n : le site exige un navigateur.
+
 ## Liseuse 0.1.0-alpha.15 (22/12/2026)
 
 - Trois bandes verticales sur toute la hauteur : fil, lecture, qualification. Le titre et les boutons de la fiche restent dans

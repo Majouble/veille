@@ -6,6 +6,6 @@ const reglages = {
   fiches_par_passage: 12, // un passage doit finir avant le suivant, un quart d'heure plus tard
   pause_secondes: 7,      // 10 requêtes par minute au plus pour un compte d'expérimentation
   texte_max: 40000,       // caractères envoyés à Albert ; au-delà, le début du document seulement
-  extrait_min: 200,       // en dessous, trop peu de matière pour une synthèse
+  extrait_min: 120,       // en dessous, trop peu de matière pour une synthèse
 };
 return [{ json: { reglages } }];

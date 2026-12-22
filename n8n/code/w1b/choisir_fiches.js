@@ -23,8 +23,10 @@ const aFaire = (r) => {
   if (f.IA_statut === 'Demandée') return true;
   if ((echecs.get(r.id) || 0) >= 3) return false; // trois échecs : un agent peut encore la redemander
   if (!f.IA_statut) return (f.Texte_disponible && !f.A_traiter) || maintenant - (f.Collecte_le || 0) > 1800; // laisse à W1a le temps de lire la page
-  // la page a été lue depuis une première synthèse faite sans elle
-  return f.IA_statut === 'Proposée' && ['Extrait', 'Titre seul'].includes(f.IA_base) && f.Origine_texte === 'Page';
+  if (f.IA_statut !== 'Proposée') return false;
+  // la page a été lue, ou un extrait est arrivé, depuis des propositions faites sans
+  if (['Extrait', 'Titre seul'].includes(f.IA_base) && f.Origine_texte === 'Page') return true;
+  return f.IA_base === 'Titre seul' && nettoyer(f.Extrait).length >= base.reglages.extrait_min;
 };
 const fiches = lignes('Lire les fiches');
 if (fiches.length && !('IA_base' in fiches[0].fields)) throw new Error('Colonne IA_base absente : mettez le document à jour (administration, onglet Installation)');

@@ -37,6 +37,11 @@ for (const e of nouveaux) {
   if (e.titre) for (const r of recentes) { const p = proximite(e.titre, r.titre); if (p >= cfg.dedoublonnage.seuil_titres && p > meilleur) { meilleur = p; proche = r.id; } }
   fiches.push({ e, proche, rang: liens.length - 1 });
 }
+// Fiches déjà créées sans extrait, encore à qualifier : complétées si la source en fournit un
+const sansExtrait = new Map(($('Lire les fiches récentes').first().json.records || [])
+  .filter((r) => !r.fields.Extrait && r.fields.Statut === 'À qualifier' && r.fields.Source === s.id && r.fields.Lien)
+  .map((r) => [normaliserLien(r.fields.Lien, cfg.dedoublonnage.parametres_suivi), r.id]));
+const completer = lus.filter((e) => e.extrait && sansExtrait.has(e.lien_normalise));
 const vitrine_saturee = !premier && lus.length >= 5 && nouveaux.length === lus.length;
 const actions = [];
 const plan = { idxLiens: -1, idxFiches: -1, rangs: fiches.map((f) => f.rang), fiches: [] };
@@ -67,6 +72,7 @@ if (fiches.length) {
     source: s.id, date_publication: f.e.date || null, type_media: /\.pdf(\?|$)/i.test(f.e.lien) ? 'Rapport' : 'Article',
   }));
 }
+for (const e of completer) actions.push(['UpdateRecord', 'Fiches_veille', sansExtrait.get(e.lien_normalise), { Extrait: e.extrait }]);
 plan.journal = {
   Source: s.id, Debut: maintenant, Nb_lus: lus.length, Nb_nouveaux: nouveaux.length,
   Nb_doublons: lus.length - nouveaux.length, Vitrine_saturee: vitrine_saturee, Erreur: erreur,

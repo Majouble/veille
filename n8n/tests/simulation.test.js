@@ -63,6 +63,19 @@ const fc = run(W1, 'Fiches créées', [{ json: { retValues: [[71, 72, 73], [901,
 eq(fc[0].json.actions2, [['BulkUpdateRecord', 'Liens_vus', [71, 73], { Fiche: [901, 902] }]], 'rattachement');
 const pl = run(W1, 'Préparer la lecture', []);
 eq([pl[0].json.lire, pl[0].json.fiches.map((f) => f.fiche_id)], [true, [901, 902]], 'lecture');
+// source dont le résumé est dans dc:description (Vie publique) : lu, et reporté sur les fiches déjà créées sans extrait
+const recentesAvant = sorties['Lire les fiches récentes'];
+sorties['Lire les fiches récentes'] = [{ json: { records: [[600, {}], [601, { Extrait: 'déjà là' }], [602, { Statut: 'Retenu' }], [603, { Source: 99 }]]
+  .map(([id, f]) => ({ id, fields: { Titre: 'T' + id, Lien: 'https://www.a.fr/loi/' + id + '?utm_source=rss', Source: 10, Statut: 'À qualifier', Collecte_le: now, ...f } })) } }];
+run(W1, "Plan d'index ?", [reponseTexte(W1, 'Relever la vitrine', '<rss><channel>' + [600, 601, 602, 603].map((n) => `<item><title>T${n}</title><link>https://www.a.fr/loi/${n}</link><guid>g${n}</guid><dc:date><time>x</time></dc:date><dc:description>Résumé de l'article&amp;nbsp;${n}</dc:description></item>`).join('') + '</channel></rss>')]);
+const vp = run(W1, 'Lire la vitrine', sorties["Plan d'index ?"]);
+eq(vp[0].json.elements[0].extrait, "Résumé de l'article 600", 'dc:description lue');
+run(W1, 'Préparer la recherche', vp);
+const tp = run(W1, 'Trier', [{ json: { records: [{ id: 1, fields: {} }] } }, { json: { records: [600, 601, 602, 603].map((n) => ({ id: n, fields: { Identifiant: 'g' + n } })) } }, { json: { records: [] } }]);
+eq(tp[0].json.actions.filter((a) => a[1] === 'Fiches_veille'), [['UpdateRecord', 'Fiches_veille', 600, { Extrait: "Résumé de l'article 600" }]], 'extrait reporté sur la seule fiche à qualifier qui n\'en a pas');
+sorties['Lire les fiches récentes'] = recentesAvant;
+run(W1, "Plan d'index ?", [reponseTexte(W1, 'Relever la vitrine', rss)]);
+run(W1, 'Préparer la recherche', run(W1, 'Lire la vitrine', sorties["Plan d'index ?"]));
 // premier passage : aucune ligne pour la source
 const t2 = run(W1, 'Trier', [{ json: { records: [] } }, { json: { records: [] } }, { json: { records: [] } }]);
 eq(t2[0].json.actions[0][3].Suite, ['Fiche créée', 'Fiche créée', 'Reprise initiale', 'Reprise initiale'], 'premier passage');

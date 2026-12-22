@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.3 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.4 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.3";
+  const VERSION_MODELE = "0.4.4";
 
   const TABLES = [
     { id: "Agents", colonnes: [
@@ -145,9 +145,10 @@
       {"id": "Nb_favoris", "type": "Int", "formule": "len(Lectures.lookupRecords(Fiche=$id, Favori=True))"},
       {"id": "Nb_propositions", "type": "Int", "formule": "len(Lectures.lookupRecords(Fiche=$id, Propose_newsletter=True))"},
       {"id": "Remarques", "type": "Text", "formule": "\"\\n\".join(l.Remarque for l in Lectures.lookupRecords(Fiche=$id) if l.Remarque)"},
-      {"id": "Question_concours", "type": "Text"},
-      {"id": "Concours_par", "type": "Ref:Agents", "initiale": "Agents.lookupOne(Email=user.Email) if $Question_concours else None", "declencheur": "Question_concours"},
-      {"id": "Concours_par_nom", "type": "Text", "formule": "a = $Concours_par\nreturn \" \".join(x for x in (a.Prenom, a.Nom) if x) or a.Email or \"\""},
+      {"id": "Confirmation_demandee", "type": "Bool"},
+      {"id": "Question_confirmation", "type": "Text"},
+      {"id": "Confirmation_par", "type": "Ref:Agents", "initiale": "Agents.lookupOne(Email=user.Email) if $Confirmation_demandee else None", "declencheur": "Confirmation_demandee"},
+      {"id": "Confirmation_par_nom", "type": "Text", "formule": "a = $Confirmation_par\nreturn \" \".join(x for x in (a.Prenom, a.Nom) if x) or a.Email or \"\""},
       {"id": "Utilise_dans", "type": "RefList:Productions", "formule": "Production_fiches.lookupRecords(Fiche=$id).Production"},
       {"id": "Publie", "type": "Bool", "formule": "any(p.Statut == \"Diffusée\" for p in $Utilise_dans)"},
       {"id": "Statut_versement", "type": "Choice", "choix": ["Proposé", "Versé", "Écarté"]},

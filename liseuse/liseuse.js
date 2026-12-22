@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.5 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.6 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -118,10 +118,10 @@
   function rendreOnglets() {
     const m = etatLiseuse.modele;
     const enAttente = M.fichesAffichees(m, { onglet: "qualifier", periode: 0 }).length;
-    const concours = M.concoursPourMoi(m).length;
+    const confirmations = M.confirmationsPourMoi(m).length;
     $("onglets").innerHTML = ongletsDisponibles().map((o) =>
       `<button type="button" role="tab" data-onglet="${o.cle}" aria-selected="${o.cle === etatLiseuse.onglet}">${esc(o.libelle)}${
-        o.cle === "qualifier" ? `<span class="nombre">(${enAttente}${concours ? `, dont ${concours} concours` : ""})</span>` : ""}</button>`).join("");
+        o.cle === "qualifier" ? `<span class="nombre">(${enAttente}${confirmations ? `, dont ${confirmations} à confirmer` : ""})</span>` : ""}</button>`).join("");
   }
   function options(liste, valeur, tous) {
     return `<option value="">${esc(tous)}</option>` + liste.map(([v, libelle]) =>
@@ -157,7 +157,7 @@
     const p = [];
     if (f.statut === S.aQualifier) {
       p.push('<span class="puce attente">À qualifier</span>');
-      if (f.concours) p.push('<span class="puce concours">Concours demandé</span>');
+      if (f.confirmation) p.push('<span class="puce confirmation">Confirmation demandée</span>');
       if (f.nomAxe) p.push(`<span class="puce grise">Axe pressenti : ${esc(f.nomAxe)}</span>`);
     } else {
       if (f.nomAxe) p.push(`<span class="puce">${esc(f.nomAxe)}</span>`);
@@ -324,7 +324,7 @@
     return `<section class="qualification" id="qualification"><h3>Qualification</h3>
       ${f.doublonDe ? `<p class="alerte">Doublon de ${lienFiche(f.doublonDe, "cette fiche")} : à rejeter avec le motif « Doublon ».</p>` : ""}
       ${f.procheDe ? `<p class="alerte">Titre très proche de ${lienFiche(f.procheDe, "cette fiche")} : comparez avant de retenir.</p>` : ""}
-      ${f.concours ? `<p class="alerte" id="concours-demande"><strong>Concours demandé${f.concoursParNom ? " par " + esc(f.concoursParNom) : ""}</strong> : ${esc(f.questionConcours)}</p>` : ""}
+      ${f.confirmation ? `<p class="alerte" id="confirmation-demandee"><strong>Confirmation demandée${f.confirmationParNom ? " par " + esc(f.confirmationParNom) : ""}</strong>${f.questionConfirmation ? " : " + esc(f.questionConfirmation) : ""}</p>` : ""}
       ${f.remarques ? `<p class="alerte">Remarques des lecteurs : ${esc(f.remarques)}</p>` : ""}
       <div class="grille">
         ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}
@@ -345,8 +345,9 @@
         <select id="q-motif" aria-label="Motif du rejet">${options(V.motifsRejet.map((v) => [v, v]), f.doublonDe ? "Doublon" : "", "Motif du rejet…")}</select>
         <button type="button" data-geste="rejeter">Rejeter</button>
       </div>
-      ${m.concoursInstalle && f.statut === S.aQualifier ? `<div class="actions"><input id="q-question" value="${esc(f.questionConcours)}" placeholder="Un doute ? Votre question au référent de l'axe" aria-label="Question au référent de l'axe">
-        <button type="button" class="secondaire" data-geste="concours">${f.concours ? "Modifier la demande" : "Demander un concours"}</button></div>` : ""}</section>`;
+      ${m.confirmationInstallee && f.statut === S.aQualifier ? `<div class="actions"><input id="q-question" value="${esc(f.questionConfirmation)}" placeholder="Question au référent (facultative)" aria-label="Question au référent de l'axe (facultative)">
+        <button type="button" class="secondaire" data-geste="confirmation">${f.confirmation ? "Mettre à jour la demande" : "Demander confirmation"}</button>
+        ${f.confirmation ? '<button type="button" class="secondaire" data-geste="annuler-confirmation">Annuler la demande</button>' : ""}</div>` : ""}</section>`;
   }
   function lireQualification() {
     const valeur = (id) => ($("q-" + id) ? $("q-" + id).value : "");
@@ -377,10 +378,9 @@
   }
 
   // La fiche reste « À qualifier » ; elle passe en tête de la file du référent de son axe
-  async function demanderConcours(f) {
-    const question = $("q-question").value;
-    if (!question.trim()) { $("q-question").focus(); return message("Écrivez votre question au référent.", true); }
-    const r = await ecrire([M.actionConcours(f.id, question)], "Concours demandé : la fiche passe en tête de la file du référent.");
+  async function demanderConfirmation(f) {
+    const r = await ecrire([M.actionConfirmation(f.id, lireQualification(), $("q-question").value)],
+      "Confirmation demandée : votre qualification est gardée, la fiche passe en tête de la file du référent.");
     if (r) etatLiseuse.saisie = false;
   }
 
@@ -395,7 +395,8 @@
       case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Demande envoyée : le texte sera récupéré à nouveau dans quelques minutes.");
       case "retenir": return retenir(f);
       case "rejeter": return rejeter(f);
-      case "concours": return demanderConcours(f);
+      case "confirmation": return demanderConfirmation(f);
+      case "annuler-confirmation": return ecrire([M.actionAnnulerConfirmation(f.id)], "Demande de confirmation annulée.");
       case "proposer-tag": {
         const libelle = $("q-nouveau-tag").value.trim();
         if (!libelle) return $("q-nouveau-tag").focus();
@@ -416,7 +417,8 @@
       <fieldset class="champ"><legend>Usages pressentis</legend>${cases("s-usages", M.VALEURS.usages.map((u) => [u, u]), [])}</fieldset>
       <label class="champ"><span>Axe pressenti</span><select id="s-axe">${options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), "", "Je ne sais pas")}</select></label>
       <label class="champ"><span>Extrait ou texte collé (article payant, page imprimée)</span><textarea id="s-extrait" rows="4"></textarea></label>
-      ${m.concoursInstalle ? '<label class="champ"><span>Un doute ? Votre question au référent de l\'axe (facultatif, demande son concours)</span><textarea id="s-question" rows="2"></textarea></label>' : ""}
+      ${m.confirmationInstallee ? `<label class="case-seule"><input type="checkbox" id="s-confirmation">Demander confirmation au référent de l'axe</label>
+      <label class="champ"><span>Question au référent (facultative)</span><textarea id="s-question" rows="2"></textarea></label>` : ""}
       <div id="s-resultat" aria-live="polite"></div>
       <div class="boutons"><button type="button" class="secondaire" data-geste="annuler">Annuler</button><button type="submit" class="principal" id="s-envoyer">Ajouter</button></div>`;
     compterPourquoi();
@@ -436,7 +438,7 @@
     const m = etatLiseuse.modele;
     const formulaire = $("formulaire-signaler");
     const saisie = { lien: $("s-lien").value, titre: $("s-titre").value, pourquoi: $("s-pourquoi").value, axePressenti: $("s-axe").value, extrait: $("s-extrait").value,
-      question: $("s-question") ? $("s-question").value : "",
+      confirmation: !!$("s-confirmation") && $("s-confirmation").checked, question: $("s-question") ? $("s-question").value : "",
       usagesPressentis: [...formulaire.querySelectorAll('input[name="s-usages"]:checked')].map((c) => c.value) };
     if (!montrerErreurs(formulaire, M.controlerSignalement(saisie, m.config))) return;
     $("s-envoyer").disabled = true;
@@ -453,8 +455,8 @@
       }
     }
     if (connu) return montrerDejaConnu(connu, saisie);
-    const r = await ecrire([M.actionSignalement(saisie)], saisie.question.trim()
-      ? "Fiche ajoutée et concours demandé : elle passe en tête de la file du référent." : "Fiche ajoutée : vous pouvez la qualifier tout de suite.");
+    const r = await ecrire([M.actionSignalement(saisie)], M.demandeConfirmation(saisie)
+      ? "Fiche ajoutée et confirmation demandée : elle passe en tête de la file du référent." : "Fiche ajoutée : vous pouvez la qualifier tout de suite.");
     if (r) {
       $("dialogue-signaler").close();
       if (r.retValues && r.retValues[0]) etatLiseuse.ouverte = r.retValues[0];

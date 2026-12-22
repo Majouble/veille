@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.6, administration 0.1.0-alpha.5 et modèle 0.4.4 (22/12/2026)
+
+- La « demande de concours » devient la « demande de confirmation », et la question au référent est facultative : case à
+  cocher à l'ajout, bouton « Demander confirmation » dans la qualification. Une question écrite sans cocher vaut demande.
+- La demande garde la qualification déjà saisie : le référent la relit, la corrige au besoin et retient. Elle s'annule.
+- Modèle 0.4.4 : Fiches_veille.Confirmation_demandee, Question_confirmation, Confirmation_par, Confirmation_par_nom. Elles
+  remplacent Question_concours, Concours_par et Concours_par_nom (modèle 0.4.3), à supprimer à la main si elles existent.
+
 ## Liseuse 0.1.0-alpha.5, administration 0.1.0-alpha.4 et modèle 0.4.3 (22/12/2026)
 
 - Nouveau circuit : tout contributeur qualifie, retient, rejette et corrige toutes les fiches qu'il voit, sauf archivées,

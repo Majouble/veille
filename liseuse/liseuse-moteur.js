@@ -6,13 +6,13 @@
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
      lireConfig, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires,
-     actionSignalement, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConcours, concoursPourMoi.
+     actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi.
    Utilise : rien (fonctions pures).
    ===================================================================== */
 (function (racine) {
   "use strict";
 
-  /* ---------- Noms du modèle v0.4.3 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
+  /* ---------- Noms du modèle v0.4.4 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
   const TABLES = {
     fiches: "Fiches_veille", lectures: "Lectures", utilisateurs: "Utilisateurs", agents: "Agents", axes: "Axes",
     tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus",
@@ -27,7 +27,7 @@
       publics: "Publics", interet: "Interet", usages: "Usages", statut: "Statut", motifRejet: "Motif_rejet",
       commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
       remarques: "Remarques", aTraiter: "A_traiter",
-      questionConcours: "Question_concours", concoursParNom: "Concours_par_nom",
+      confirmationDemandee: "Confirmation_demandee", questionConfirmation: "Question_confirmation", confirmationParNom: "Confirmation_par_nom",
     },
     lecture: { fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter", remarque: "Remarque" },
     utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
@@ -138,18 +138,18 @@
         publics: liste(f[F.publics]), interet: f[F.interet] || "", usages: liste(f[F.usages]), statut: f[F.statut] || "",
         motifRejet: f[F.motifRejet] || "", commentaire: f[F.commentaire] || "", droits: f[F.droits] || "", diffusion: f[F.diffusion] || "",
         axeFile: ref(f[F.axeFile]) || ref(f[F.axe]) || ref(f[F.axePressenti]), remarques: f[F.remarques] || "", aTraiter: !!f[F.aTraiter],
-        questionConcours: f[F.questionConcours] || "", concoursParNom: f[F.concoursParNom] || "",
+        questionConfirmation: f[F.questionConfirmation] || "", confirmationParNom: f[F.confirmationParNom] || "",
       };
-      fiche.concours = fiche.statut === VALEURS.statuts.aQualifier && !!fiche.questionConcours;
+      fiche.confirmation = fiche.statut === VALEURS.statuts.aQualifier && !!f[F.confirmationDemandee];
       fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
       fiche.lecture = lectures.get(fiche.id) || null;
       fiche.dateTri = fiche.collecteLe || fiche.datePublication || 0;
       fiche.recherche = normaliserTexte([fiche.titre, fiche.extrait, fiche.resume, fiche.commentaire, fiche.libellesTags.join(" "), source ? source.nom : ""].join(" "));
       return fiche;
     });
-    // colonnes du concours absentes : document installé avant le modèle 0.4.3, la liseuse n'en propose pas
-    const concoursInstalle = !!(t.fiches && t.fiches[F.questionConcours]);
-    return { concoursInstalle, config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
+    // colonnes de la confirmation absentes : document installé avant le modèle 0.4.4, la liseuse n'en propose pas
+    const confirmationInstallee = !!(t.fiches && t.fiches[F.confirmationDemandee]);
+    return { confirmationInstallee, config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
   }
 
   /* ---------- Droits (affichage seulement : les règles d'accès de Grist font foi) ---------- */
@@ -169,7 +169,7 @@
   }
   // Fiche confiée à la personne : référent de son axe, ou animateur pour une fiche sans axe (RG-39)
   const estConfiee = (u, f) => !!u && (f.axeFile ? u.axesReferent.includes(f.axeFile) : u.role === "Animateur");
-  const concoursPourMoi = (modele) => modele.fiches.filter((f) => f.concours && estConfiee(modele.utilisateur, f));
+  const confirmationsPourMoi = (modele) => modele.fiches.filter((f) => f.confirmation && estConfiee(modele.utilisateur, f));
 
   /* ---------- Fil : onglet, filtres, recherche, tri ---------- */
   function fichesAffichees(modele, etat, maintenant) {
@@ -192,8 +192,8 @@
     if (mots.length) res = res.filter((f) => mots.every((m) => f.recherche.includes(m)));
     const file = etat.onglet === "qualifier";
     const sens = file ? 1 : -1; // file : les plus anciennes d'abord
-    // file : concours demandés à la personne, puis fiches de ses axes, puis les autres
-    const rang = (f) => (!file ? 0 : !estConfiee(u, f) ? 2 : f.concours ? 0 : 1);
+    // file : confirmations demandées à la personne, puis fiches de ses axes, puis les autres
+    const rang = (f) => (!file ? 0 : !estConfiee(u, f) ? 2 : f.confirmation ? 0 : 1);
     return res.sort((a, b) => rang(a) - rang(b) || sens * (a.dateTri - b.dateTri) || sens * (a.id - b.id));
   }
 
@@ -237,6 +237,8 @@
   /* ---------- Actions Grist ---------- */
   const F = COLONNES.fiche;
   // Titre saisi : gardé par n8n ; « Sans titre (site) » : remplacé par celui de la page à la lecture (W1a)
+  // La question est facultative ; une question écrite sans cocher la case vaut demande
+  const demandeConfirmation = (saisie) => !!saisie.confirmation || !!String(saisie.question || "").trim();
   function actionSignalement(saisie) {
     let site = "";
     try { site = new URL(saisie.lien).hostname.replace(/^www\./, ""); } catch (_) { /* contrôlé avant */ }
@@ -244,7 +246,7 @@
       [F.titre]: String(saisie.titre || "").trim() || `Sans titre (${site})`, [F.lien]: saisie.lien.trim(), [F.pourquoi]: saisie.pourquoi.trim(),
       [F.usagesPressentis]: versListe(saisie.usagesPressentis || []), [F.axePressenti]: Number(saisie.axePressenti) || 0,
       [F.extrait]: String(saisie.extrait || "").trim(), [F.voie]: "Formulaire", [F.statut]: VALEURS.statuts.aQualifier,
-      ...(String(saisie.question || "").trim() ? { [F.questionConcours]: saisie.question.trim() } : {}),
+      ...(demandeConfirmation(saisie) ? { [F.confirmationDemandee]: true, [F.questionConfirmation]: String(saisie.question || "").trim() } : {}),
     }];
   }
   function champsQualification(q) {
@@ -258,7 +260,10 @@
   const actionQualification = (ficheId, q, retenir) =>
     ["UpdateRecord", TABLES.fiches, ficheId, { ...champsQualification(q), ...(retenir ? { [F.statut]: VALEURS.statuts.retenu, [F.motifRejet]: "" } : {}) }];
   const actionRejet = (ficheId, motif) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.statut]: VALEURS.statuts.rejete, [F.motifRejet]: motif }];
-  const actionConcours = (ficheId, question) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.questionConcours]: question.trim() }];
+  // demander confirmation : la qualification déjà saisie est gardée, pour que le référent n'ait qu'à la relire ; statut inchangé
+  const actionConfirmation = (ficheId, q, question) => ["UpdateRecord", TABLES.fiches, ficheId,
+    { ...champsQualification(q), [F.confirmationDemandee]: true, [F.questionConfirmation]: String(question || "").trim() }];
+  const actionAnnulerConfirmation = (ficheId) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.confirmationDemandee]: false, [F.questionConfirmation]: "" }];
   const actionRelance = (ficheId) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.aTraiter]: true }];
   // lecture de l'agent : création à la première action, mise à jour ensuite ; Agent, Agent_email et Lu_le se remplissent seuls
   function actionLecture(fiche, champs) {
@@ -271,8 +276,8 @@
 
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, preparer, droits,
-    fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, actionQualification,
-    actionRejet, actionLecture, actionSujets, actionRelance, actionConcours, concoursPourMoi,
+    fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
+    actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

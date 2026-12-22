@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.5 (22/12/2026)**, pour le modèle de données v0.4.3.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.6 (22/12/2026)**, pour le modèle de données v0.4.4.
 
 ### Contenu
 
@@ -56,8 +56,8 @@ reporte là, et seulement là.
 ### Tester (dans une session Claude, le poste étant verrouillé)
 
 ```
-node tests/moteur.test.js      # règles : 34 vérifications
-node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 37 vérifications (Playwright)
+node tests/moteur.test.js      # règles : 36 vérifications
+node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 38 vérifications (Playwright)
 ```
 
 ### Reporté
@@ -73,7 +73,7 @@ accès complet au document, puis suivre les onglets.
 
 | Onglet | Ce qu'il fait |
 | --- | --- |
-| Installation | Plan d'installation comparé au modèle v0.4.3 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
+| Installation | Plan d'installation comparé au modèle v0.4.4 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
 | Accès | Les 70 règles des spécifications et l'attribut « Agent », mémo « Veille — … » ; sauvegarde préalable dans Config (clé `acces`) et restauration. |
 | Équipe et contrôles | Crée les lignes Utilisateurs manquantes ; contrôles des données de démarrage (source sans axe, site en double, axe sans suppléant actif…). |
 | Réglages | Les 19 clés de Config, format vérifié avant l'enregistrement ; publics et natures mettent à jour les listes de choix. |

@@ -9,9 +9,9 @@ const ids = (e) => M.fichesAffichees(m, { periode: 0, ...e }, maintenant).map((f
 eq(ids({ onglet: 'fonds' }), [5, 1, 2, 6, 4], 'tout le fonds, jamais rejetée, plus récent d’abord');
 eq(ids({ onglet: 'sujets' }), [1, 2, 6], 'mes sujets');
 eq(ids({ onglet: 'favoris' }), [1], 'favoris');
-eq(ids({ onglet: 'qualifier' }), [2, 6, 5], 'file : concours pour moi, mes axes, puis les autres');
-eq(M.concoursPourMoi(m).map((f) => f.id), [2], 'concours pour le référent');
-eq(M.concoursPourMoi({ ...m, utilisateur: { ...m.utilisateur, axesReferent: [] } }), [], 'concours : pas pour un non-référent');
+eq(ids({ onglet: 'qualifier' }), [2, 6, 5], 'file : confirmations pour moi, mes axes, puis les autres');
+eq(M.confirmationsPourMoi(m).map((f) => f.id), [2], 'confirmation pour le référent');
+eq(M.confirmationsPourMoi({ ...m, utilisateur: { ...m.utilisateur, axesReferent: [] } }), [], 'confirmation : pas pour un non-référent');
 eq(ids({ onglet: 'fonds', statut: 'qualifiees' }), [1, 4], 'statut qualifiées');
 eq(ids({ onglet: 'fonds', statut: 'aqualifier' }), [5, 2, 6], 'statut à qualifier');
 eq(ids({ onglet: 'fonds', recherche: 'ECOLES somme' }), [1], 'recherche sans accents ni casse');
@@ -24,8 +24,11 @@ eq([M.droits(m.utilisateur, f2).qualifier, M.droits(m.utilisateur, f4).qualifier
 eq([M.droits(m.utilisateur, f5).relancer, M.droits(m.utilisateur, f4).relancer], [true, true], 'relancer');
 const lecteur = M.droits({ ...m.utilisateur, role: 'Lecteur', axesReferent: [] }, f2);
 eq([lecteur.signaler, lecteur.qualifier, lecteur.relancer, lecteur.fileAQualifier], [false, false, false, false], 'lecteur : ni ajout ni qualification');
-eq(M.actionSignalement({ lien: 'https://ex.fr/a', pourquoi: 'x', question: ' Quel axe ? ' })[3].Question_concours, 'Quel axe ?', 'ajout avec concours');
-eq('Question_concours' in M.actionSignalement({ lien: 'https://ex.fr/a', pourquoi: 'x', question: ' ' })[3], false, 'ajout sans concours : colonne non écrite');
+eq(M.actionSignalement({ lien: 'https://ex.fr/a', pourquoi: 'x', question: ' Quel axe ? ' })[3].Question_confirmation, 'Quel axe ?', 'une question vaut demande de confirmation');
+const sansQuestion = M.actionSignalement({ lien: 'https://ex.fr/a', pourquoi: 'x', confirmation: true, question: '' })[3];
+eq([sansQuestion.Confirmation_demandee, sansQuestion.Question_confirmation], [true, ''], 'confirmation demandée sans question');
+eq(M.actionAnnulerConfirmation(5)[3], { Confirmation_demandee: false, Question_confirmation: '' }, 'demande annulée');
+eq('Confirmation_demandee' in M.actionSignalement({ lien: 'https://ex.fr/a', pourquoi: 'x', question: ' ' })[3], false, 'ajout sans confirmation : colonne non écrite');
 eq(M.texteAffichable({ texte_integral: 'cfc' }, m.parFiche.get(2)), true, 'cfc couvert');
 eq(M.texteAffichable({ texte_integral: 'licence_ouverte' }, m.parFiche.get(2)), false, 'licence ouverte');
 eq(Object.keys(M.controlerSignalement({ lien: 'exemple.fr', pourquoi: '' }, m.config)), ['lien', 'pourquoi'], 'signalement invalide');

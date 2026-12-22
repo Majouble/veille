@@ -1,5 +1,15 @@
 # Journal des versions
 
+## Réglage de la lecture par source : modèle 0.4.7, administration 0.1.0-alpha.9, W1, W1a et W1b (22/12/2026, soir)
+
+- Sources.Contenu_a_lire : Automatique (ou vide), Page, PDF joint, Résumé du flux, À la main. Une source particulière se règle
+  dans Grist, sans toucher aux workflows. Avec les deux derniers choix, la page n'est lue que si un agent le demande ; « À la
+  main » écarte aussi le résumé du flux, et Albert s'en tient au titre jusqu'à ce qu'un agent fournisse le texte.
+- Sources.Lecture et Sources.Lecture_detail : formules qui signalent une source mal lue (texte jamais obtenu ou souvent absent, même
+  contenu répété, résumé absent), sur ses vingt dernières fiches collectées de plus d'une heure.
+- W1a lit Sources au début de chaque appel ; si Sources est illisible, tout est lu en automatique.
+- À appliquer par l'administration (Installation) ; W1, W1a et W1b à réimporter. Aucun essai encore dans un vrai Grist ni un vrai n8n.
+
 ## Workflows n8n W1, W1a et W1b (22/12/2026, soir)
 
 - Correction, W1 : le résumé des flux qui le rangent dans `dc:description` (les quatre flux de Vie publique) était perdu. Il est lu,

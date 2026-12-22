@@ -24,7 +24,8 @@ if (page && page.texte.length >= seuil) { texte = page.texte; origine = 'Page'; 
 else {
   if (page && !raison) raison = page.payant ? 'Article payant' : 'Texte de la page trop court (' + page.texte.length + ' caractères)';
   if ((f.contenu || '').length >= seuil) { texte = f.contenu; origine = origineVoie; }
-  else if (f.extrait) { texte = f.extrait; origine = origineVoie; }
+  else if (f.extrait && !(f.contenu_a_lire === 'À la main' && origineVoie === 'Flux')) { // « À la main » : le résumé du flux ne vaut rien
+    texte = f.extrait; origine = origineVoie; }
 }
 const suivi = ctx.config.dedoublonnage.parametres_suivi;
 const canonique = page && page.canonique ? normaliserLien(page.canonique, suivi) : null;

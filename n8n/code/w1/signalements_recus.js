@@ -9,7 +9,7 @@ const fiches = (base.signalements || []).filter((f) => f && f.id && f.A_traiter 
     fiche_id: f.id, lien: f.Lien || '', lien_normalise: normaliserLien(f.Lien, suivi),
     titre: f.Titre || '', extrait: couper(extrait, 2000), contenu: extrait.length > seuilContenu ? extrait : '',
     voie: f.Voie_entree || 'Formulaire', source: typeof f.Source === 'number' ? f.Source : 0,
-    date_publication: f.Date_publication || null, type_media: f.Type_media || '',
+    date_publication: f.Date_publication || null, type_media: f.Type_media || '', a_la_demande: true,
   };
 });
 const morceaux = (liste, n) => { const r = []; for (let i = 0; i < liste.length; i += n) r.push(liste.slice(i, i + n)); return r; };

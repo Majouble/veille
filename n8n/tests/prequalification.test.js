@@ -23,7 +23,7 @@ function depart(fiches, erreurs = []) {
   run('Configuration', config(true, 'openweight-large'));
   sorties['Lire les axes'] = records([[3, { Nom: 'Cybersécurité', Description: 'Attaques et parades', Actif: true }], [4, { Nom: 'Ancien', Actif: false }]]);
   sorties['Lire les tags'] = records([[8, { Libelle: 'Rançongiciel', Statut: 'Validé' }], [9, { Libelle: 'Université', Statut: 'Validé' }]]);
-  sorties['Lire les sources'] = records([[1, { Nom: 'CERT-FR' }]]);
+  sorties['Lire les sources'] = records([[1, { Nom: 'CERT-FR' }], [2, { Nom: 'Cour des comptes', Contenu_a_lire: 'À la main' }]]);
   sorties['Lire les erreurs'] = records(erreurs);
   sorties['Lire les fiches'] = records(fiches.map(([id, f]) => [id, { IA_base: '', IA_statut: '', Titre: 'T' + id, Collecte_le: now - 7200, ...f }]));
   return run('Choisir les fiches', [{ json: {} }]).map((i) => i.json.fiche.id);
@@ -57,6 +57,17 @@ let d = demander({ Pourquoi: 'SECRET', Titre: 'Attaque' }, 'Titre\n-\n- Partager
 const envoi = JSON.stringify(d.corps);
 eq([d.base_ia, /SECRET|Partager/.test(envoi), envoi.includes('3 : Cybersécurité (Attaques et parades)'), /Ancien/.test(envoi), (envoi.match(/<\/document>/g) || []).length], ['Texte complet', false, true, false, 1], 'texte complet, nettoyé, sans le « Pourquoi », axes actifs');
 eq([demander({}, 'x'.repeat(50000), 'Page').base_ia, d.corps.model], ['Début du texte', 'openweight-large'], 'document trop long');
+// sources réglées sur « À la main » : le résumé du flux est ignoré, pas ce qu'un agent a fourni
+{
+  const f = { Source: 2, Extrait: 'e'.repeat(150), Voie_entree: 'Flux', Texte_disponible: true };
+  const essai = (fiche, texte, origine) => {
+    depart([[1, { ...f, ...fiche }]]);
+    sorties['Une fiche à la fois'] = sorties['Choisir les fiches'];
+    return run('Préparer la demande', records([[1, { Texte: texte, Origine: origine }]]))[0].json.base_ia;
+  };
+  eq([essai({}, 'z'.repeat(600), 'Flux'), essai({}, 'z'.repeat(600), 'Agent'), essai({ Voie_entree: 'Formulaire' }, '', '')], ['Titre seul', 'Texte complet', 'Extrait'], 'source « À la main »');
+  eq(depart([[1, { ...f, IA_statut: 'Proposée', IA_base: 'Titre seul' }]]), [], 'source « À la main » : pas de reprise sans fin');
+}
 eq(demander({}, 'y'.repeat(600), 'Flux').base_ia, 'Extrait', 'chapô du flux : extrait');
 eq(demander({}, 'y'.repeat(600), 'Agent').base_ia, 'Texte complet', 'texte collé par un agent');
 eq(demander({ Extrait: 'z'.repeat(300) }).base_ia, 'Extrait', 'extrait de la fiche');

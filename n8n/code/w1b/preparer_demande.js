@@ -4,7 +4,7 @@ const ctx = $('Une fiche à la fois').item.json;
 const { reglages, axes, tags, albert, fiche } = ctx;
 const reponse = $input.item.json;
 const range = ((reponse.records || [])[0] || { fields: {} }).fields;
-const texte = nettoyer(range.Texte);
+const texte = fiche.sans_resume && range.Origine === 'Flux' ? '' : nettoyer(range.Texte);
 const extrait = nettoyer(fiche.extrait);
 // Un texte venu du flux n'est souvent qu'un chapô : il ne compte comme complet qu'à partir de 1 500 caractères
 const complet = range.Origine === 'Page' || texte.length >= (range.Origine === 'Agent' ? 500 : 1500);

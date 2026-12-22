@@ -1,13 +1,14 @@
 // Une page qui ne fait que présenter un document (rapport, note) contient peu de texte : on cherche alors le PDF qu'elle
 // propose sur le même site, la synthèse de préférence au document entier. Un sommaire ou une liste de liens ne compte pas comme
-// du texte. Les réponses et les communiqués sont laissés.
+// du texte. Les réponses et les communiqués sont laissés. Source réglée sur « PDF joint » : on le cherche toujours ; sur « Page » : jamais.
 const ctx = $('Une fiche à la fois').item.json;
 const html = $input.item.json.html;
 if (typeof html !== 'string') return { json: { ...$input.item.json, pdf: '' } };
 const page = extrairePage(html, ctx.fiche.lien, ctx.config.extraction.seuil_caracteres);
 let pdf = '';
 const phrases = nettoyer(page.texte).split('\n').filter((l) => l.length >= 80 && !/^\s*-/.test(l)).join('\n');
-if (phrases.length < ctx.config.extraction.seuil_caracteres && !page.payant) {
+const contenuALire = ctx.fiche.contenu_a_lire;
+if (contenuALire === 'PDF joint' || (contenuALire !== 'Page' && phrases.length < ctx.config.extraction.seuil_caracteres && !page.payant)) {
   const parPersonne = ['Formulaire', 'Mail', 'Manuel'].includes(ctx.fiche.voie);
   const robots = $('Lire robots.txt').item.json;
   const permis = (lien) => {

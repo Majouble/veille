@@ -73,8 +73,10 @@ IFV, CODEV, HTTPV = 2, 2, 4.2
 # ======================= W1a · Lecture des articles =======================
 a = W('W1a · Lecture des articles')
 RA = "$('Fiches à lire').first().json.reglages"
-a.n("Appel depuis W1", 'n8n-nodes-base.executeWorkflowTrigger', 1.1, {'inputSource': 'passthrough'}, [0, 300])
-a.n("Fiches à lire", 'n8n-nodes-base.code', CODEV, code('w1a/fiches_a_lire.js', ['outils']), [220, 300])
+a.n("Appel depuis W1", 'n8n-nodes-base.executeWorkflowTrigger', 1.1, {'inputSource': 'passthrough'}, [-60, 300])
+p, x = grist('GET', '/tables/Sources/records', "$('Appel depuis W1').first().json.reglages", retry=True)
+a.n("Lire les réglages des sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [110, 300], **x)
+a.n("Fiches à lire", 'n8n-nodes-base.code', CODEV, code('w1a/fiches_a_lire.js', ['outils']), [270, 300])
 a.n("Une fiche à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [440, 300])
 a.n("Bilan", 'n8n-nodes-base.code', CODEV, code('w1a/bilan.js'), [660, 100])
 a.n("Lire robots.txt", 'n8n-nodes-base.httpRequest', HTTPV, site('={{ $json.fiche.robots }}', '={{ $json.reglages.agent_http }}', delai=8000), [660, 400], **TOL)
@@ -109,7 +111,7 @@ a.n("Compléter la fiche", 'n8n-nodes-base.code', CODEV, code('w1a/completer_fic
 p, x = grist('POST', '/apply', RA, corps='={{ JSON.stringify($json.actions) }}')
 a.n("Mettre à jour la fiche", 'n8n-nodes-base.httpRequest', HTTPV, p, [5060, 500], **x)
 a.n("Fiche traitée", 'n8n-nodes-base.code', CODEV, code('w1a/fiche_traitee.js', ['outils'], True), [5280, 500])
-for s, d, o in [("Appel depuis W1", "Fiches à lire", 0), ("Fiches à lire", "Une fiche à la fois", 0),
+for s, d, o in [("Appel depuis W1", "Lire les réglages des sources", 0), ("Lire les réglages des sources", "Fiches à lire", 0), ("Fiches à lire", "Une fiche à la fois", 0),
                 ("Une fiche à la fois", "Bilan", 0), ("Une fiche à la fois", "Lire robots.txt", 1),
                 ("Lire robots.txt", "Robots", 0), ("Robots", "Lecture autorisée ?", 0),
                 ("Lecture autorisée ?", "Pause", 0), ("Lecture autorisée ?", "Extraire", 1),

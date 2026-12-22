@@ -76,26 +76,26 @@ accès complet au document, puis suivre les onglets.
 
 | Onglet | Ce qu'il fait |
 | --- | --- |
-| Installation | Plan d'installation comparé au modèle v0.4.6 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
+| Installation | Plan d'installation comparé au modèle v0.4.7 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
 | Accès | Les 72 règles des spécifications et l'attribut « Agent », mémo « Veille — … » ; sauvegarde préalable dans Config (clé `acces`) et restauration. |
 | Équipe et contrôles | Crée les lignes Utilisateurs manquantes ; contrôles des données de démarrage (source sans axe, site en double, axe sans suppléant actif…). |
 | Réglages | Les 19 clés de Config, format vérifié avant l'enregistrement ; publics et natures mettent à jour les listes de choix. |
 
 Tests : `node tests/administration.test.js` (28 vérifications sur un faux document vide) et
-`node -e "process.stdout.write(JSON.stringify(require('./administration/schema.js')))" > /tmp/schema.json && python3 tests/schema.test.py /tmp/schema.json`
-(syntaxe Python des 65 formules, conditions des règles et colonnes qu'elles citent : 547 vérifications).
+`node -e "process.stdout.write(JSON.stringify(require('./administration/schema.js')))" > /tmp/schema.json && python3 tests/schema.test.py /tmp/schema.json && python3 tests/lecture.test.py /tmp/schema.json`
+(syntaxe Python des 67 formules, conditions des règles et colonnes qu'elles citent : 563 vérifications ; calcul de `Sources.Lecture` sur des fiches fictives : 15).
 
 ## Workflows n8n
 
 | Fichier | Rôle |
 | --- | --- |
 | `n8n/W1_Collecte.json` | W1 · Collecte : relève les sources dues, compare à Liens_vus, crée les fiches, traite signalements et relances |
-| `n8n/W1a_Lecture_des_articles.json` | W1a · Lecture des articles : robots.txt, page ou PDF (y compris le PDF d'un rapport que la page ne fait que présenter), texte dans Textes, fiche complétée |
+| `n8n/W1a_Lecture_des_articles.json` | W1a · Lecture des articles : robots.txt, page ou PDF (y compris le PDF d'un rapport que la page ne fait que présenter), texte dans Textes, fiche complétée. Suit la colonne `Contenu_a_lire` de Sources |
 | `n8n/W1b_Prequalification_Albert.json` | W1b · Préqualification par Albert : synthèse, axe, tags et intérêt proposés, à valider par un agent |
 | `n8n/W2_Decouverte_des_sources.json` | W2 · Découverte des sources : trouve seul le mode de collecte d'une source active (flux déclaré, adresse courante de flux, plan du site, motif de lien, sinon suivi à la main) |
 | `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js`, `matiere.js` sont recopiés dans les nœuds qui en ont besoin) |
 | `n8n/construire.py` | Reconstruit les fichiers JSON à partir de `n8n/code/` |
-| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (33), simulation des nœuds Code de W1 et W1a (50), de W1b (25) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
+| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (33), simulation des nœuds Code de W1 et W1a (58), de W1b (27) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
 
 Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
 renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les

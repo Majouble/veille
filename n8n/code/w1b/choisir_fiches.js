@@ -10,6 +10,9 @@ const axes = lignes('Lire les axes').filter((a) => a.fields.Actif !== false && a
   .map((a) => ({ id: a.id, nom: a.fields.Nom, description: a.fields.Description || '' }));
 const tags = lignes('Lire les tags').map((t) => ({ id: t.id, libelle: t.fields.Libelle, definition: t.fields.Definition || '' })).filter((t) => t.libelle);
 const sources = new Map(lignes('Lire les sources').map((s) => [s.id, s.fields.Nom || '']));
+// Source réglée sur « À la main » : le résumé du flux ne vaut rien, Albert s'en tient au titre jusqu'à ce qu'un agent fournisse le texte
+const aLaMain = new Set(lignes('Lire les sources').filter((s) => s.fields.Contenu_a_lire === 'À la main').map((s) => s.id));
+const sansResume = (r) => aLaMain.has(r.fields.Source) && !['Formulaire', 'Mail', 'Manuel'].includes(r.fields.Voie_entree);
 const echecs = new Map(); // fiche → nombre d'erreurs déjà notées
 const pannes = [];        // erreurs du service, sans fiche
 for (const d of lignes('Lire les erreurs')) {
@@ -26,7 +29,7 @@ const aFaire = (r) => {
   if (f.IA_statut !== 'Proposée') return false;
   // la page a été lue, ou un extrait est arrivé, depuis des propositions faites sans
   if (['Extrait', 'Titre seul'].includes(f.IA_base) && f.Origine_texte === 'Page') return true;
-  return f.IA_base === 'Titre seul' && nettoyer(f.Extrait).length >= base.reglages.extrait_min;
+  return f.IA_base === 'Titre seul' && !sansResume(r) && nettoyer(f.Extrait).length >= base.reglages.extrait_min;
 };
 const fiches = lignes('Lire les fiches');
 if (fiches.length && !('IA_base' in fiches[0].fields)) throw new Error('Colonne IA_base absente : mettez le document à jour (administration, onglet Installation)');
@@ -34,6 +37,6 @@ return fiches.filter(aFaire)
   .sort((a, b) => (b.fields.IA_statut === 'Demandée') - (a.fields.IA_statut === 'Demandée') || (b.fields.Collecte_le || 0) - (a.fields.Collecte_le || 0))
   .slice(0, base.reglages.fiches_par_passage)
   .map((r) => ({ json: { ...base, axes, tags, pannes, fiche: {
-    id: r.id, titre: r.fields.Titre || '', extrait: r.fields.Extrait || '', source: sources.get(r.fields.Source) || '',
+    id: r.id, titre: r.fields.Titre || '', extrait: sansResume(r) ? '' : r.fields.Extrait || '', sans_resume: sansResume(r), source: sources.get(r.fields.Source) || '',
     axe_pressenti: r.fields.Axe_pressenti || 0, demandee: r.fields.IA_statut === 'Demandée',
   } } }));

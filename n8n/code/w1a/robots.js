@@ -8,8 +8,11 @@ if (autorise && !parPersonne && !r.error && typeof r.body === 'string') {
   const u = new Adresse(ctx.fiche.lien);
   autorise = robotsAutorise(r.body, u.pathname + u.search, ctx.reglages.agent_http);
 }
+// Source réglée sur le résumé ou « À la main » : la page n'est lue que si une personne le demande.
+const sansPage = ['Résumé du flux', 'À la main'].includes(ctx.fiche.contenu_a_lire) && !ctx.fiche.a_la_demande;
+if (sansPage) autorise = false;
 return { json: {
   autorise,
-  raison: autorise ? '' : (absolu(ctx.fiche.lien) ? 'Lecture interdite par le robots.txt du site' : 'Pas de lien à lire'),
+  raison: autorise ? '' : sansPage ? 'Page non lue, réglage de la source : ' + ctx.fiche.contenu_a_lire : (absolu(ctx.fiche.lien) ? 'Lecture interdite par le robots.txt du site' : 'Pas de lien à lire'),
   pause: ctx.config.extraction.pause_secondes,
 } };

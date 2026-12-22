@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.6 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.7 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,18 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.6";
+  const VERSION_MODELE = "0.4.7";
+
+  // Sources.Lecture et Sources.Lecture_detail : les vingt dernières fiches collectées, hors celles que n8n est encore en train de lire
+  const FICHES_RECENTES = `if not $Active or not $Mode_collecte or $Mode_collecte in ("Manuel", "Lettre d'information"):
+  return ""
+fiches = [f for f in Fiches_veille.lookupRecords(Source=$id) if f.Voie_entree in ("Flux", "Plan du site", "Page web") and f.Collecte_le and (NOW() - f.Collecte_le).total_seconds() > 3600]
+fiches = sorted(fiches, key=lambda f: f.Collecte_le, reverse=True)[:20]
+pages = [f for f in fiches if f.Origine_texte == "Page"]
+contenus = [(Textes.lookupOne(Fiche=f.id).Texte if f.Origine_texte == "Page" else f.Extrait) or "" for f in fiches]
+contenus = [c.strip() for c in contenus if c.strip()]
+repete = max([contenus.count(c) for c in contenus] or [0])
+`;
 
   const TABLES = [
     { id: "Agents", colonnes: [
@@ -65,6 +76,7 @@
       {"id": "Flux", "type": "Text"},
       {"id": "Motif_lien", "type": "Text"},
       {"id": "Selecteur", "type": "Text"},
+      {"id": "Contenu_a_lire", "type": "Choice", "choix": ["Automatique", "Page", "PDF joint", "Résumé du flux", "À la main"]},
       {"id": "Adresse_expediteur", "type": "Text"},
       {"id": "Etat_flux", "type": "Text"},
       {"id": "Verifie_le", "type": "DateTime:Europe/Paris"},
@@ -76,6 +88,23 @@
       {"id": "Taux_retenus", "type": "Numeric", "formule": "tous = Fiches_veille.lookupRecords(Source=$id)\nvues = [f for f in tous if f.Statut != \"À qualifier\"]\ngardees = [f for f in vues if f.Statut != \"Rejeté\"]\nreturn round(len(gardees) / len(vues), 2) if vues else None"},
       {"id": "Site_en_double", "type": "Bool", "formule": "bool($Site) and len(Sources.lookupRecords(Site=$Site)) > 1"},
       {"id": "Sante", "type": "Choice", "formule": "if not $Active:\n  return \"Désactivée\"\nif $Mode_collecte == \"Manuel\":\n  return \"Suivi manuel\"\nj = Journal_collecte.lookupRecords(Source=$id)\ndernier = max(j, key=lambda r: r.Debut) if j else None\nif dernier and dernier.Erreur:\n  return \"En erreur\"\nif dernier and dernier.Vitrine_saturee:\n  return \"Vitrine saturée\"\nif not $Derniere_collecte or (NOW() - $Derniere_collecte).days > 30:\n  return \"Muette\"\nif $Nb_fiches >= 50 and ($Taux_retenus or 0) < 0.1:\n  return \"Peu pertinente\"\nreturn \"OK\"", "choix": ["OK", "Désactivée", "Suivi manuel", "En erreur", "Vitrine saturée", "Muette", "Peu pertinente"], "couleurs": {"OK": "#C9F2D5", "En erreur": "#FFD9D6", "Vitrine saturée": "#FEE7D3", "Muette": "#FEE7D3", "Peu pertinente": "#FEE7D3", "Désactivée": "#E6E6E6", "Suivi manuel": "#E6E6E6"}},
+      {"id": "Lecture", "type": "Choice", "formule": FICHES_RECENTES + `if $Contenu_a_lire == "À la main":
+  return "À la main"
+if len(fiches) < 3:
+  return "Trop peu de fiches"
+if repete >= 3:
+  return "Même contenu répété"
+if $Contenu_a_lire == "Résumé du flux":
+  return "Résumé seulement" if contenus else "Résumé absent"
+if not pages:
+  return "Texte jamais obtenu"
+if len(pages) * 2 < len(fiches):
+  return "Texte souvent absent"
+return "Bien lue"`, "choix": ["Bien lue", "Résumé seulement", "À la main", "Trop peu de fiches", "Texte souvent absent", "Texte jamais obtenu", "Même contenu répété", "Résumé absent"], "couleurs": {"Bien lue": "#C9F2D5", "Résumé seulement": "#E6E6E6", "À la main": "#E6E6E6", "Trop peu de fiches": "#E6E6E6", "Texte souvent absent": "#FEE7D3", "Texte jamais obtenu": "#FFD9D6", "Même contenu répété": "#FFD9D6", "Résumé absent": "#FFD9D6"}},
+      {"id": "Lecture_detail", "type": "Text", "formule": FICHES_RECENTES + `if not fiches:
+  return ""
+detail = "Texte complet : %d sur %d" % (len(pages), len(fiches))
+return detail + (" ; même contenu : %d fiches" % repete if repete >= 3 else "")`},
     ] },
     { id: "Journal_collecte", colonnes: [
       {"id": "Source", "type": "Ref:Sources"},

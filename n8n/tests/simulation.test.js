@@ -103,7 +103,8 @@ eq(ts[0].json.actions, [['AddRecord', 'Liens_vus', null, { Identifiant: 'https:/
   ['UpdateRecord', 'Liens_vus', 3, { Fiche: 304, Suite: 'Fiche créée' }]], 'actions signalements');
 eq(ts[0].json.lecture.map((f) => f.fiche_id), [300, 302, 304], 'lecture signalements');
 // --- W1a
-const fl = run(W1A, 'Fiches à lire', [{ json: { fiches: [{ fiche_id: 901, lien: 'https://a.fr/actu/1?utm_source=rss', titre: 'Sans titre (a.fr)', extrait: 'Résumé 1', voie: 'Flux', source: 10, date_publication: null, type_media: 'Article', contenu: '' }], config: cfg.config, reglages: cfg.reglages } }]);
+sorties['Appel depuis W1'] = [{ json: { fiches: [{ fiche_id: 901, lien: 'https://a.fr/actu/1?utm_source=rss', titre: 'Sans titre (a.fr)', extrait: 'Résumé 1', voie: 'Flux', source: 10, date_publication: null, type_media: 'Article', contenu: '' }], config: cfg.config, reglages: cfg.reglages } }];
+const fl = run(W1A, 'Fiches à lire', [{ json: { records: [{ id: 10, fields: { Contenu_a_lire: '' } }] } }]);
 eq(fl[0].json.fiche.robots, 'https://a.fr/robots.txt', 'robots.txt');
 sorties['Une fiche à la fois'] = fl;
 eq(run(W1A, 'Robots', [reponseTexte(W1A, 'Lire robots.txt', 'User-agent: *\nDisallow: /actu/')])[0].json.autorise, false, 'robots interdit');
@@ -157,4 +158,25 @@ eq(run(W1A, 'Fiche traitée', [{ json: { actionNum: 1 } }])[0].json.erreur_ecrit
 sorties['Compléter la fiche'] = cf2;
 const ft = run(W1A, 'Fiche traitée', [{ json: { actionNum: 1 } }]);
 eq(run(W1A, 'Bilan', ft)[0].json.lues, 1, 'bilan');
+// --- colonne « Contenu_a_lire » de Sources
+const regle = (contenu, plus = {}) => {
+  sorties['Appel depuis W1'][0].json.fiches = [{ fiche_id: 902, lien: 'https://a.fr/actu/rapport', titre: 'T', extrait: 'Résumé du flux', voie: 'Flux', source: 10, contenu: '', ...plus }];
+  sorties['Une fiche à la fois'] = run(W1A, 'Fiches à lire', [{ json: { records: [{ id: 10, fields: { Contenu_a_lire: contenu } }] } }]);
+  sorties['Lire robots.txt'] = [{ json: { error: { message: '404' } } }];
+  return run(W1A, 'Robots', sorties['Lire robots.txt'])[0].json;
+};
+const range_ = (r) => { const x = run(W1A, 'Extraire', [{ json: r }])[0].json; return [x.texte, x.origine]; };
+eq(['', 'Automatique', 'Page', 'PDF joint', 'Résumé du flux', 'À la main'].map((c) => regle(c).autorise), [true, true, true, true, false, false], 'réglage : pages lues ou non');
+eq(range_(regle('Résumé du flux')), ['Résumé du flux', 'Flux'], 'réglage « Résumé du flux » : le résumé est rangé');
+eq(range_(regle('À la main')), ['', ''], 'réglage « À la main » : rien n\'est rangé');
+eq(range_(regle('À la main', { voie: 'Formulaire', extrait: 'Collé par un agent' })), ['Collé par un agent', 'Agent'], 'réglage « À la main » : ce qu\'un agent a fourni reste');
+eq([regle('À la main', { a_la_demande: true }).autorise, regle('Résumé du flux', { a_la_demande: true }).autorise], [true, true], 'réglage : une demande d\'un agent fait lire la page');
+const longue = '<main><p>' + 'Une phrase de la page, assez longue pour compter comme du vrai texte dans la mesure faite. '.repeat(20) + '</p><a href="/f/r.pdf">Rapport</a></main>';
+const courte = '<main><p>Voici le rapport.</p><a href="/f/r.pdf">Rapport</a></main>';
+eq(['', 'Page', 'PDF joint'].map((c) => { regle(c); return [longue, courte].map((h) => run(W1A, 'Chercher le PDF joint', [{ json: { html: h } }])[0].json.pdf !== ''); }), [[false, true], [false, false], [true, true]], 'réglage : PDF cherché au besoin, jamais ou toujours');
+sorties['Appel depuis W1'][0].json.fiches[0].source = 10;
+eq(run(W1A, 'Fiches à lire', [{ json: { error: { message: 'Grist' } } }])[0].json.fiche.contenu_a_lire, '', 'Sources illisible : lecture automatique');
+sorties['Lire les sources'] = [{ json: { records: [{ id: 10, fields: { Contenu_a_lire: 'Résumé du flux' } }] } }];
+const aRelire = (source) => run(W1, 'Relectures', [{ json: { records: [{ id: 7, fields: { Collecte_le: now - 7200, Lien: 'https://a.fr/x', Origine_texte: 'Flux', Voie_entree: 'Flux', Source: source } }] } }])[0].json.fiches.length;
+eq([aRelire(10), aRelire(11)], [0, 1], 'réglage : pas de seconde lecture d\'une page qu\'on ne lit pas');
 console.log(ok, 'réussis,', ko, 'échecs');

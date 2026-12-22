@@ -67,4 +67,18 @@ eq([M.issueProposition({ ia: null }, { axe: 3 }), M.issueProposition(propose, nu
   M.issueProposition(propose, { axe: '2', resume: 'Autre' }), M.issueProposition(propose, { axe: '2', resume: 'Autre' }, true)], ['', 'Rejetée', 'Validée', 'Validée', 'Rejetée', 'Validée'], 'issue de la proposition');
 eq(M.actionsTexteFourni({ id: 9 }, 'T', 4, false).map((x) => [x[0], x[1], x[2], x[3].Fiche]), [['UpdateRecord', 'Textes', 4, undefined]], 'texte remplacé, sans Albert');
 eq(m.config.traitements.prequalification, false, 'Albert désactivé par défaut');
+// Tags et thèmes absents des listes, suggérés par Albert
+{
+  const F = { ...tables.Fiches_veille };
+  const mettre = (col, v) => { F[col] = F.id.map((id) => v[id] ?? ''); };
+  mettre('IA_statut', { 5: 'Proposée', 6: 'Proposée' });
+  mettre('IA_tags_absents', { 5: 'exercices ; Statistique publique', 6: 'pirates ; Divers ; INONDATIONS' });
+  mettre('IA_theme_absent', { 1: 'Recherche', 3: 'Recherche', 5: 'recherches', 6: 'Climat', 2: t.axes.Nom[0] });
+  const n = M.preparer({ ...t, fiches: F });
+  eq(n.parFiche.get(5).ia.tagsAbsents, [{ libelle: 'Exercice', propose: true }, { libelle: 'Statistique publique', propose: false }], 'tags absents : déjà proposé ou nouveau');
+  eq([n.parFiche.get(6).ia.tags, n.parFiche.get(6).ia.tagsAbsents], [[3, 1], []], 'tags absents : fusionné ou validé depuis, repris ; abandonné, écarté');
+  const vu = (role) => { const d = M.aDecider({ ...n, utilisateur: { ...n.utilisateur, role } }); return [d.themes.map((x) => [x.theme, x.fiches.map((f) => f.id)]), d.tags.map((g) => g.libelle)]; };
+  eq(vu('Animateur').map((x) => JSON.stringify(x)), ['[["Recherche",[1,5]],["Climat",[6]]]', '["Exercice"]'], 'à décider : thèmes regroupés, sans les fiches rejetées ni les axes existants');
+  eq(vu('Contributeur'), [[], []], 'à décider : animateur seulement');
+}
 console.log(ok, 'réussis,', ko, 'échecs');

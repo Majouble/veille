@@ -7,14 +7,14 @@
          données sélectionnées : Fiches_veille (Grist prévient alors la liseuse de chaque changement).
          Règles dans liseuse-moteur.js, affichage dans liseuse.js. Fichiers communs repris du socle v2 de PRISME (2.63.0-alpha.7). -->
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script src="../commun/mise-a-jour.js?v=0.1.0-alpha.15" data-version="0.1.0-alpha.15"></script>
+    <script src="../commun/mise-a-jour.js?v=0.1.0-alpha.16" data-version="0.1.0-alpha.16"></script>
     <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
-    <script src="../commun/outils.js?v=0.1.0-alpha.15"></script>
-    <script src="../commun/donnees.js?v=0.1.0-alpha.15"></script>
-    <script src="../commun/theme.js?v=0.1.0-alpha.15"></script>
-    <script src="liseuse-moteur.js?v=0.1.0-alpha.15"></script>
-    <script src="lecture-pdf.js?v=0.1.0-alpha.15"></script>
-    <link rel="stylesheet" href="liseuse.css?v=0.1.0-alpha.15" />
+    <script src="../commun/outils.js?v=0.1.0-alpha.16"></script>
+    <script src="../commun/donnees.js?v=0.1.0-alpha.16"></script>
+    <script src="../commun/theme.js?v=0.1.0-alpha.16"></script>
+    <script src="liseuse-moteur.js?v=0.1.0-alpha.16"></script>
+    <script src="lecture-pdf.js?v=0.1.0-alpha.16"></script>
+    <link rel="stylesheet" href="liseuse.css?v=0.1.0-alpha.16" />
   </head>
   <body>
     <header class="entete">
@@ -37,6 +37,7 @@
 
     <main class="contenu">
       <section class="fil" id="fil" aria-label="Fiches">
+        <details class="a-decider" id="a-decider" hidden></details>
         <ol class="cartes" id="cartes"></ol>
         <p class="pied-fil" id="pied-fil" aria-live="polite"></p>
       </section>
@@ -52,6 +53,6 @@
       <form method="dialog" id="formulaire-sujets"></form>
     </dialog>
 
-    <script src="liseuse.js?v=0.1.0-alpha.15"></script>
+    <script src="liseuse.js?v=0.1.0-alpha.16"></script>
   </body>
 </html>

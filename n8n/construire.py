@@ -4,7 +4,7 @@ import json, uuid, pathlib, sys
 CIBLES = set(sys.argv[1:]) or {'W1', 'W1b', 'W2'}
 R = pathlib.Path(__file__).resolve().parent
 C = R / 'code'
-MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'matiere', 'decouverte']}
+MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'matiere', 'decouverte', 'libelles']}
 
 def code(fichier, modules=(), chaque=False):
     corps = (C / fichier).read_text()
@@ -244,12 +244,12 @@ p, x = grist('GET', '/tables/Config/records', RB, retry=True)
 b.n("Lire la configuration", 'n8n-nodes-base.httpRequest', HTTPV, p, [440, 300], **x)
 b.n("Configuration", 'n8n-nodes-base.code', CODEV, code('w1b/configuration.js', ['outils']), [660, 300])
 lectures = [("Lire les fiches", 'Fiches_veille', [('filter', '{"Statut":["À qualifier"]}'), ('sort', '-Collecte_le'), ('limit', '1000')]),
-            ("Lire les axes", 'Axes', None), ("Lire les tags", 'Tags', [('filter', '{"Statut":["Validé"]}')]), ("Lire les sources", 'Sources', None),
+            ("Lire les axes", 'Axes', None), ("Lire les tags", 'Tags', None), ("Lire les sources", 'Sources', None),
             ("Lire les erreurs", 'Demandes_IA', [('filter', '{"Statut":["Erreur"],"Type":["Préqualification"]}')])]
 for i, (nom, table, requete) in enumerate(lectures):
     p, x = grist('GET', f'/tables/{table}/records', RB, requete=requete, retry=True)
     b.n(nom, 'n8n-nodes-base.httpRequest', HTTPV, p, [880 + 220 * i, 300], **x)
-b.n("Choisir les fiches", 'n8n-nodes-base.code', CODEV, code('w1b/choisir_fiches.js', ['outils', 'matiere']), [1980, 300])
+b.n("Choisir les fiches", 'n8n-nodes-base.code', CODEV, code('w1b/choisir_fiches.js', ['outils', 'matiere', 'libelles']), [1980, 300])
 b.n("Une fiche à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [2200, 300])
 b.n("Bilan", 'n8n-nodes-base.code', CODEV, code('w1b/bilan.js'), [2420, 100])
 p, x = grist('GET', '/tables/Textes/records', RB, requete=[('filter', '={{ JSON.stringify({ Fiche: [$json.fiche.id] }) }}')], retry=True)
@@ -259,7 +259,7 @@ b.n("Demander à Albert", 'n8n-nodes-base.httpRequest', HTTPV,
     {'method': 'POST', 'url': '={{ ' + RB + '.albert }}/chat/completions', 'authentication': 'genericCredentialType', 'genericAuthType': 'httpHeaderAuth',
      'sendBody': True, 'contentType': 'json', 'specifyBody': 'json', 'jsonBody': '={{ JSON.stringify($json.corps) }}', 'options': {'timeout': 120000}},
     [2860, 400], **dict(TOL, credentials={'httpHeaderAuth': {'id': '', 'name': 'Albert API'}}, retryOnFail=True, maxTries=2, waitBetweenTries=5000))
-b.n("Lire la réponse", 'n8n-nodes-base.code', CODEV, code('w1b/lire_reponse.js', ['outils'], True), [3080, 400])
+b.n("Lire la réponse", 'n8n-nodes-base.code', CODEV, code('w1b/lire_reponse.js', ['outils', 'libelles'], True), [3080, 400])
 b.n("Service en panne ?", 'n8n-nodes-base.if', IFV, si('={{ $json.panne }}', 'vrai'), [3300, 400])
 p, x = grist('POST', '/apply', RB, corps='={{ JSON.stringify($json.actions) }}')
 b.n("Noter la panne et s'arrêter", 'n8n-nodes-base.httpRequest', HTTPV, p, [3520, 300], **x)

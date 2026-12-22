@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.15 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.16 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -238,8 +238,24 @@
     $("cartes").innerHTML = etatLiseuse.affichees.length
       ? etatLiseuse.affichees.slice(0, etatLiseuse.nbAffichees).map(carteHtml).join("")
       : `<li class="vide">${messageVide()}</li>`;
+    rendreADecider();
     rendrePied();
     requestAnimationFrame(remplirSiVisible);
+  }
+  // Animateur, onglet « À qualifier » : ce qui manque aux listes d'axes et de tags
+  function rendreADecider() {
+    const { themes, tags } = M.aDecider(etatLiseuse.modele);
+    const bloc = $("a-decider");
+    bloc.hidden = etatLiseuse.onglet !== "qualifier" || !(themes.length + tags.length);
+    if (bloc.hidden) return;
+    const nombre = (n, un, plusieurs) => (n ? `${n} ${n > 1 ? plusieurs : un}` : "");
+    bloc.innerHTML = `<summary>À décider : ${[nombre(themes.length, "thème sans axe", "thèmes sans axe"), nombre(tags.length, "tag proposé", "tags proposés")].filter(Boolean).join(", ")}</summary>
+      ${themes.length ? `<h4>Thèmes sans axe, signalés par Albert</h4><p class="meta">S'il revient souvent, un thème peut justifier un nouvel axe, à créer dans la table Axes.</p>
+      ${themes.map((t, i) => `<details><summary>${esc(t.theme)} (${nombre(t.fiches.length, "fiche", "fiches")})</summary>
+        <ul>${t.fiches.map((f) => `<li><button type="button" class="lien" data-fiche="${f.id}">${esc(f.titre)}</button></li>`).join("")}</ul>
+        <button type="button" class="lien" data-retirer-theme="${i}">Retirer ce thème</button></details>`).join("")}` : ""}
+      ${tags.length ? `<h4>Tags proposés</h4><p class="meta">Dans la table Tags, passez leur statut à « Validé » ou « Abandonné » (avec Remplace_par pour une fusion).</p>
+      <ul>${tags.map((g) => `<li>${esc(g.libelle)}</li>`).join("")}</ul>` : ""}`;
   }
   // défilement continu : un nouveau lot dès que le bas de la liste approche (à 400 px près)
   function remplirSiVisible() {
@@ -380,11 +396,13 @@
     if (!f.ia) return iaActive() ? `<p class="propositions meta">Pas encore de proposition d'Albert. ${redemander.replace("Redemander", "Demander")}</p>` : "";
     const titreSeul = f.ia.base === "Titre seul";
     const reprenable = f.ia.axe || f.ia.interet || f.ia.tags.length || f.ia.resume;
-    const lignes = [["Axe", f.ia.nomAxe || "aucun de la liste ne correspond"], ["Intérêt", f.ia.interet], ["Tags", f.ia.libellesTags.join(", ") || "aucun de la liste ne correspond"],
+    const lignes = [["Axe", f.ia.nomAxe || "aucun de la liste ne correspond" + (f.themeAbsent ? ` ; thème signalé à l'animateur : ${f.themeAbsent}` : "")], ["Intérêt", f.ia.interet], ["Tags", f.ia.libellesTags.join(", ") || "aucun de la liste ne correspond"],
       ["Résumé", f.ia.resume ? "la synthèse affichée avec l'article" : ""]].filter(([, v]) => v);
     return `<div class="propositions"><h4>Propositions d'Albert</h4>
       ${titreSeul ? "<p>Albert n'a eu que le titre : il ne rédige pas de synthèse. Fournissez le texte pour une vraie proposition.</p>" : ""}
       <dl>${lignes.map(([n, v]) => `<dt>${n}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      ${f.ia.tagsAbsents.length ? `<div class="absents"><strong>Tag absent de la liste</strong>${f.ia.tagsAbsents.map((t) => `<div>« ${esc(t.libelle)} » ${t.propose
+        ? '<span class="meta">proposé, en attente de l\'animateur</span>' : `<button type="button" class="secondaire" data-geste="proposer-tag-ia" data-libelle="${esc(t.libelle)}">Proposer</button>`}</div>`).join("")}</div>` : ""}
       <div class="actions">${reprenable ? '<button type="button" data-geste="reprendre-ia">Reprendre ces propositions</button>' : ""}${redemander}</div></div>`;
   }
   // Remplit le formulaire sans rien enregistrer : l'agent corrige, puis retient
@@ -555,6 +573,13 @@
     if (r) etatLiseuse.saisie = false;
   }
 
+  async function proposerTag(libelle) {
+    const connu = M.trouverTag(etatLiseuse.modele.tags, libelle);
+    if (connu) return message(`Le tag « ${connu.libelle} » existe déjà (${connu.statut.toLowerCase() || "sans statut"}).`, true);
+    return ecrire([["AddRecord", M.TABLES.tags, null, { Libelle: libelle, Axe: Number($("q-axe").value) || 0, Statut: "Proposé" }]],
+      `Tag « ${libelle} » proposé : l'animateur le validera.`);
+  }
+
   /* ---------- Gestes sur la fiche ouverte ---------- */
   async function geste(nom, f, bouton) {
     switch (nom) {
@@ -575,8 +600,14 @@
       case "proposer-tag": {
         const libelle = $("q-nouveau-tag").value.trim();
         if (!libelle) return $("q-nouveau-tag").focus();
-        return ecrire([["AddRecord", M.TABLES.tags, null, { Libelle: libelle, Axe: Number($("q-axe").value) || 0, Statut: "Proposé" }]],
-          `Tag « ${libelle} » proposé : l'animateur le validera.`);
+        if (await proposerTag(libelle)) $("q-nouveau-tag").value = "";
+        return;
+      }
+      case "proposer-tag-ia": {
+        bouton.disabled = true;
+        // une saisie en cours empêche de redessiner la fiche : le bouton est remplacé sur place
+        if (await proposerTag(bouton.dataset.libelle)) bouton.outerHTML = '<span class="meta">proposé, en attente de l\'animateur</span>';
+        else bouton.disabled = false;
       }
     }
   }
@@ -713,6 +744,13 @@
         return rendreFil(true);
       }
       ouvrirDepuis(e);
+    });
+    $("a-decider").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-retirer-theme]");
+      if (!b) return ouvrirDepuis(e);
+      const { theme, fiches } = M.aDecider(etatLiseuse.modele).themes[Number(b.dataset.retirerTheme)];
+      b.disabled = true;
+      ecrire([M.actionRetirerTheme(fiches)], `Thème « ${theme} » retiré. Il reviendra si Albert le retrouve dans une nouvelle fiche.`);
     });
     $("cartes").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ouvrirDepuis(e); } });
     $("detail").addEventListener("click", (e) => {

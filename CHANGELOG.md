@@ -1,5 +1,16 @@
 # Journal des versions
 
+## Tags et axes absents des listes : W1b, liseuse 0.1.0-alpha.16, administration 0.1.0-alpha.10, modèle 0.4.8 (22/12/2026, soir)
+
+- W1b : quand aucun tag de la liste ne convient, Albert peut en suggérer un ou deux ; quand aucun axe ne convient, il note le
+  thème qui manque. Seulement si le texte ou un extrait a été lu et si l'intérêt est moyen ou fort. Rien n'est créé. Un tag
+  abandonné n'est plus suggéré ; un libellé déjà suggéré est repris à l'identique (casse, accents et pluriel ignorés).
+- Liseuse : « Tag absent de la liste », avec un bouton « Proposer » (tag créé au statut « Proposé »). Une fois validé ou fusionné,
+  il rejoint les propositions de la fiche. Proposer un tag qui existe déjà ne crée plus de doublon.
+- Liseuse, animateur, onglet « À qualifier » : bloc « À décider » avec les thèmes sans axe, regroupés, et les tags proposés.
+- Modèle 0.4.8 : Fiches_veille.IA_tags_absents et IA_theme_absent. À appliquer par l'administration avant de réimporter W1b,
+  qui s'arrête sinon avec un message. Aucun essai encore avec la vraie API d'Albert.
+
 ## Réglage de la lecture par source : modèle 0.4.7, administration 0.1.0-alpha.9, W1, W1a et W1b (22/12/2026, soir)
 
 - Sources.Contenu_a_lire : Automatique (ou vide), Page, PDF joint, Résumé du flux, À la main. Une source particulière se règle

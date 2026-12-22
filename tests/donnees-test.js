@@ -8,7 +8,7 @@ const tables = {
     { id: 2, Cle: 'veille.liseuse', Valeur: '{"lot_cartes": 3}' },
     { id: 3, Cle: 'veille.texte_integral', Valeur: '"toutes"' }]),
   Axes: colonnes([{ id: 1, Nom: 'Risques majeurs', Actif: true, Ordre: 1 }, { id: 2, Nom: 'Sûreté des établissements', Actif: true, Ordre: 2 }, { id: 3, Nom: 'Cybersécurité', Actif: true, Ordre: 3 }]),
-  Tags: colonnes([{ id: 1, Libelle: 'Inondation', Axe: 1, Statut: 'Validé' }, { id: 2, Libelle: 'Intrusion', Axe: 2, Statut: 'Validé' }, { id: 3, Libelle: 'Rançongiciel', Axe: 3, Statut: 'Validé' }, { id: 4, Libelle: 'Exercice', Axe: 2, Statut: 'Proposé' }]),
+  Tags: colonnes([{ id: 1, Libelle: 'Inondation', Axe: 1, Statut: 'Validé' }, { id: 2, Libelle: 'Intrusion', Axe: 2, Statut: 'Validé' }, { id: 3, Libelle: 'Rançongiciel', Axe: 3, Statut: 'Validé' }, { id: 4, Libelle: 'Exercice', Axe: 2, Statut: 'Proposé' }, { id: 5, Libelle: 'Pirate', Axe: 3, Statut: 'Abandonné', Remplace_par: 3 }, { id: 6, Libelle: 'Divers', Statut: 'Abandonné' }]),
   Sources: colonnes([{ id: 1, Nom: 'Météo-France', Type_source: 'Institutionnel', Licence: 'Licence ouverte', Couvert_CFC: false }, { id: 2, Nom: 'Ouest-France', Type_source: 'Presse généraliste ou régionale', Licence: 'Droits réservés', Couvert_CFC: true }, { id: 3, Nom: 'ANSSI', Type_source: 'Institutionnel', Licence: 'Licence ouverte' }]),
   Utilisateurs: colonnes([{ id: 7, Email: 'claire.martin@exemple.gouv.fr', Agent: 7, Axes_suivis: L(1, 2), Axes_referent: L(2), Role_veille: 'Contributeur', Bureau: 'BPGC' }]),
   Lectures: colonnes([{ id: 1, Fiche: 1, Lu_le: maintenant - 3600, Favori: true, Note: 'À reprendre', Propose_newsletter: false }]),

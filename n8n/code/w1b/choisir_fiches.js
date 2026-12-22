@@ -8,7 +8,8 @@ const lignes = (nom) => {
 const maintenant = Math.floor(Date.now() / 1000);
 const axes = lignes('Lire les axes').filter((a) => a.fields.Actif !== false && a.fields.Nom)
   .map((a) => ({ id: a.id, nom: a.fields.Nom, description: a.fields.Description || '' }));
-const tags = lignes('Lire les tags').map((t) => ({ id: t.id, libelle: t.fields.Libelle, definition: t.fields.Definition || '' })).filter((t) => t.libelle);
+const tousLesTags = lignes('Lire les tags').filter((t) => t.fields.Libelle);
+const tags = tousLesTags.filter((t) => t.fields.Statut === 'Validé').map((t) => ({ id: t.id, libelle: t.fields.Libelle, definition: t.fields.Definition || '' }));
 const sources = new Map(lignes('Lire les sources').map((s) => [s.id, s.fields.Nom || '']));
 // Source réglée sur « À la main » : le résumé du flux ne vaut rien, Albert s'en tient au titre jusqu'à ce qu'un agent fournisse le texte
 const aLaMain = new Set(lignes('Lire les sources').filter((s) => s.fields.Contenu_a_lire === 'À la main').map((s) => s.id));
@@ -32,11 +33,18 @@ const aFaire = (r) => {
   return f.IA_base === 'Titre seul' && !sansResume(r) && nettoyer(f.Extrait).length >= base.reglages.extrait_min;
 };
 const fiches = lignes('Lire les fiches');
-if (fiches.length && !('IA_base' in fiches[0].fields)) throw new Error('Colonne IA_base absente : mettez le document à jour (administration, onglet Installation)');
+if (fiches.length && !('IA_theme_absent' in fiches[0].fields)) throw new Error('Colonne IA_theme_absent absente : mettez le document à jour (administration, onglet Installation)');
+// Tags et thèmes absents des listes : Albert reprend le libellé déjà suggéré, et ne revient pas sur ce que l'équipe a abandonné
+const absents = {
+  tags: sansDoublon([...tousLesTags.filter((t) => t.fields.Statut === 'Proposé').map((t) => t.fields.Libelle), ...fiches.flatMap((r) => lireLibelles(r.fields.IA_tags_absents))]).slice(0, 60),
+  themes: sansDoublon(fiches.map((r) => r.fields.IA_theme_absent || '')).slice(0, 60),
+  tagsAbandonnes: tousLesTags.filter((t) => t.fields.Statut === 'Abandonné').map((t) => ({ libelle: t.fields.Libelle, remplace_par: t.fields.Remplace_par || 0 })),
+  axesInactifs: lignes('Lire les axes').filter((a) => a.fields.Actif === false && a.fields.Nom).map((a) => a.fields.Nom),
+};
 return fiches.filter(aFaire)
   .sort((a, b) => (b.fields.IA_statut === 'Demandée') - (a.fields.IA_statut === 'Demandée') || (b.fields.Collecte_le || 0) - (a.fields.Collecte_le || 0))
   .slice(0, base.reglages.fiches_par_passage)
-  .map((r) => ({ json: { ...base, axes, tags, pannes, fiche: {
+  .map((r) => ({ json: { ...base, axes, tags, absents, pannes, fiche: {
     id: r.id, titre: r.fields.Titre || '', extrait: sansResume(r) ? '' : r.fields.Extrait || '', sans_resume: sansResume(r), source: sources.get(r.fields.Source) || '',
     axe_pressenti: r.fields.Axe_pressenti || 0, demandee: r.fields.IA_statut === 'Demandée',
   } } }));

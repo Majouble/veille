@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  /* ---------- Noms du modèle v0.4.6 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
+  /* ---------- Noms du modèle v0.4.8 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
   const TABLES = {
     fiches: "Fiches_veille", lectures: "Lectures", utilisateurs: "Utilisateurs", agents: "Agents", axes: "Axes",
     tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus", demandes: "Demandes_IA",
@@ -29,12 +29,13 @@
       commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
       aTraiter: "A_traiter",
       iaStatut: "IA_statut", iaBase: "IA_base", iaResume: "IA_resume", iaAxe: "IA_axe", iaTags: "IA_tags", iaScore: "IA_score",
+      iaTagsAbsents: "IA_tags_absents", iaThemeAbsent: "IA_theme_absent",
       confirmationDemandee: "Confirmation_demandee", questionConfirmation: "Question_confirmation", confirmationPar: "Confirmation_par", confirmationParNom: "Confirmation_par_nom",
     },
     lecture: { agentEmail: "Agent_email", fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter" },
     utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
     axe: { nom: "Nom", actif: "Actif", ordre: "Ordre" },
-    tag: { libelle: "Libelle", axe: "Axe", statut: "Statut" },
+    tag: { libelle: "Libelle", axe: "Axe", statut: "Statut", remplacePar: "Remplace_par" },
     source: { nom: "Nom", typeSource: "Type_source", licence: "Licence", couvertCfc: "Couvert_CFC", payante: "Payante" },
   };
   /* ---------- Listes fermées (les autres sont dans Config) ---------- */
@@ -69,6 +70,10 @@
   const ref = (v) => (typeof v === "number" && v > 0 ? v : 0);
 
   const normaliserTexte = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+
+  // Libellés comparés sans casse, accents, ponctuation ni pluriel (même règle que n8n/code/libelles.js)
+  const cleLibelle = (t) => normaliserTexte(t).replace(/[^a-z0-9]+/g, " ").trim().split(" ").map((m) => (m.length > 3 ? m.replace(/[sx]$/, "") : m)).join(" ");
+  const trouverTag = (tags, libelle) => tags.find((g) => cleLibelle(g.libelle) === cleLibelle(libelle));
 
   // Même règle que n8n et que la formule Grist (spécifications, « Jeux de test »)
   function normaliserLien(brut, suivi) {
@@ -120,7 +125,7 @@
     const axes = lignes(t.axes).map((a) => ({ id: a.id, nom: a[C.axe.nom] || "", actif: a[C.axe.actif] !== false, ordre: a[C.axe.ordre] || 0 }))
       .sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom, "fr"));
     const parAxe = new Map(axes.map((a) => [a.id, a]));
-    const tags = lignes(t.tags).map((g) => ({ id: g.id, libelle: g[C.tag.libelle] || "", axe: ref(g[C.tag.axe]), statut: g[C.tag.statut] || "" }))
+    const tags = lignes(t.tags).map((g) => ({ id: g.id, libelle: g[C.tag.libelle] || "", axe: ref(g[C.tag.axe]), statut: g[C.tag.statut] || "", remplacePar: ref(g[C.tag.remplacePar]) }))
       .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
     const parTag = new Map(tags.map((g) => [g.id, g]));
     const sources = new Map(lignes(t.sources).map((s) => [s.id, {
@@ -160,13 +165,23 @@
       // Propositions d'Albert (RG-10) : à part, tant qu'un agent ne les a pas reprises
       fiche.iaStatut = f[F.iaStatut] || "";
       const tagsIa = liste(f[F.iaTags]).map((id) => parTag.get(id)).filter(Boolean);
+      // Tags suggérés hors liste : validés ou fusionnés depuis, ils rejoignent les propositions ; abandonnés, ils disparaissent
+      const tagsAbsents = [];
+      for (const libelle of String(f[F.iaTagsAbsents] || "").split(";").map((x) => x.trim()).filter(Boolean)) {
+        const connu = trouverTag(tags, libelle);
+        const valide = connu && [connu, parTag.get(connu.remplacePar)].find((g) => g && g.statut === "Validé");
+        if (valide) { if (!tagsIa.includes(valide)) tagsIa.push(valide); }
+        else if (!connu || connu.statut === "Proposé") tagsAbsents.push({ libelle: connu ? connu.libelle : libelle, propose: !!connu });
+      }
       const axeIa = parAxe.get(ref(f[F.iaAxe]));
       fiche.ia = fiche.iaStatut !== "Proposée" ? null : {
         resume: f[F.iaResume] || "", base: f[F.iaBase] || "", axe: axeIa ? axeIa.id : 0, nomAxe: axeIa ? axeIa.nom : "",
-        tags: tagsIa.map((g) => g.id), libellesTags: tagsIa.map((g) => g.libelle), 
+        tags: tagsIa.map((g) => g.id), libellesTags: tagsIa.map((g) => g.libelle), tagsAbsents,
         // un intérêt jugé sur le titre seul ne vaut rien : il n'est pas montré
         interet: f[F.iaBase] === "Titre seul" ? "" : VALEURS.interets[Number(f[F.iaScore]) - 1] || "",
       };
+      const theme = f[F.iaThemeAbsent] || "";
+      fiche.themeAbsent = axes.some((a) => a.actif && cleLibelle(a.nom) === cleLibelle(theme)) ? "" : theme;
       fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
       fiche.lecture = lectures.get(fiche.id) || null;
       fiche.dateTri = fiche.collecteLe || fiche.datePublication || 0;
@@ -177,6 +192,20 @@
     const confirmationInstallee = !!(t.fiches && t.fiches[F.confirmationDemandee]);
     return { confirmationInstallee, config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
   }
+
+  // Pour l'animateur : thèmes qu'Albert n'a su ranger dans aucun axe, les plus fréquents d'abord, et tags qui attendent sa décision
+  function aDecider(m) {
+    if (!m.utilisateur || m.utilisateur.role !== "Animateur") return { themes: [], tags: [] };
+    const themes = new Map();
+    for (const f of m.fiches) {
+      if (!f.themeAbsent || f.statut === VALEURS.statuts.rejete) continue;
+      const cle = cleLibelle(f.themeAbsent);
+      if (!themes.has(cle)) themes.set(cle, { theme: f.themeAbsent, fiches: [] });
+      themes.get(cle).fiches.push(f);
+    }
+    return { themes: [...themes.values()].sort((a, b) => b.fiches.length - a.fiches.length || a.theme.localeCompare(b.theme, "fr")), tags: m.tags.filter((g) => g.statut === "Proposé") };
+  }
+  const actionRetirerTheme = (fiches) => ["BulkUpdateRecord", TABLES.fiches, fiches.map((f) => f.id), { [COLONNES.fiche.iaThemeAbsent]: fiches.map(() => "") }];
 
   /* ---------- Droits (affichage seulement : les règles d'accès de Grist font foi) ---------- */
   function droits(utilisateur, fiche) {
@@ -342,7 +371,7 @@
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
     fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
-    aDemandeConfirmation, issueProposition, actionDemanderIa, actionsTexteFourni,
+    trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, actionsTexteFourni,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.7 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.8 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.7";
+  const VERSION_MODELE = "0.4.8";
 
   // Sources.Lecture et Sources.Lecture_detail : les vingt dernières fiches collectées, hors celles que n8n est encore en train de lire
   const FICHES_RECENTES = `if not $Active or not $Mode_collecte or $Mode_collecte in ("Manuel", "Lettre d'information"):
@@ -153,6 +153,8 @@ return detail + (" ; même contenu : %d fiches" % repete if repete >= 3 else "")
       {"id": "IA_axe", "type": "Ref:Axes"},
       {"id": "IA_tags", "type": "RefList:Tags"},
       {"id": "IA_score", "type": "Numeric"},
+      {"id": "IA_tags_absents", "type": "Text"},
+      {"id": "IA_theme_absent", "type": "Text"},
       {"id": "Resume", "type": "Text"},
       {"id": "Axe", "type": "Ref:Axes"},
       {"id": "Nature", "type": "Choice", "choix": ["Réglementaire et normatif", "Opérationnel", "Stratégique et analyse"], "choixConfig": "natures"},

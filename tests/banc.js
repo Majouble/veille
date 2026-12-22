@@ -27,7 +27,15 @@ function proprietaire(sansLecture) {
 function tablesPour(url) {
   if (url.includes('beaucoup')) return beaucoup();
   if (url.includes('proprietaire')) return proprietaire(url.includes('sanslecture'));
+  if (url.includes('auteur') || url.includes('tiers')) return demande(url.includes('auteur') ? 7 : 1);
   return tables;
+}
+// ?auteur, ?tiers : confirmation demandée sur un axe dont la personne connectée (agent 7) n'est pas référente
+function demande(auteur) {
+  const t = JSON.parse(JSON.stringify(tables));
+  t.Utilisateurs.Axes_referent = [['L', 3]];
+  t.Fiches_veille.Confirmation_par = t.Fiches_veille.Confirmation_demandee.map((d) => (d ? auteur : 0));
+  return t;
 }
 function servir() {
   return new Promise((ok) => {

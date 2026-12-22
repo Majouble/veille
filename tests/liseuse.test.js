@@ -145,6 +145,20 @@ const { servir } = require('./banc.js');
   await petite.waitForTimeout(400);
   const apres = await petite.$$eval('.carte', (c) => c.length);
   verif(avant < 44 && apres > avant && avant % 3 === 0, `défilement continu : ${avant} puis ${apres} cartes sur 44`);
+  // demande en cours : visible de son auteur et des autres, dès l'onglet
+  for (const [cas, puce] of [['?auteur', 'Votre demande de confirmation est en cours'], ['?tiers', 'En attente de confirmation']]) {
+    const q = await navigateur.newPage({ viewport: { width: 1280, height: 820 } });
+    await q.goto(adresse + cas); await q.waitForSelector('.onglets button');
+    verif((await q.textContent('.onglets')).includes('À qualifier(3, dont 1 en attente de confirmation)'), cas + ' : compteur sur l\'onglet');
+    await q.click('.onglets >> text=À qualifier');
+    await q.selectOption('[data-filtre="statut"]', 'confirmation');
+    await q.waitForFunction(() => document.querySelectorAll('.carte').length === 1);
+    verif(await q.$eval('.carte .puce', (e) => e.textContent) === puce && await q.isVisible('.carte.en-cours'), cas + ' : pastille et liseré');
+    await q.click('.carte'); await q.waitForSelector('#confirmation-demandee');
+    verif((await q.textContent('#confirmation-demandee')).includes(cas === '?auteur' ? 'que vous avez demandée' : 'demandée par Paul Durand'), cas + ' : bandeau');
+    await q.screenshot({ path: `/tmp/demande-${cas.slice(1)}.png` });
+    await q.close();
+  }
   // propriétaire du document : il voit toute l'équipe, la liseuse doit retrouver sa ligne
   for (const cas of ['?proprietaire', '?proprietaire&sanslecture']) {
     const q = await navigateur.newPage({ viewport: { width: 1280, height: 820 } });

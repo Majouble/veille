@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.10 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.11 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -140,9 +140,11 @@
     const m = etatLiseuse.modele;
     const enAttente = M.fichesAffichees(m, { onglet: "qualifier", periode: 0 }).length;
     const confirmations = M.confirmationsPourMoi(m).length;
+    const enCours = M.confirmationsEnAttente(m).length;
+    const precisions = [confirmations ? `${confirmations} à confirmer` : "", enCours ? `${enCours} en attente de confirmation` : ""].filter(Boolean).join(" et ");
     $("onglets").innerHTML = ongletsDisponibles().map((o) =>
       `<button type="button" role="tab" data-onglet="${o.cle}" aria-selected="${o.cle === etatLiseuse.onglet}">${esc(o.libelle)}${
-        o.cle === "qualifier" ? `<span class="nombre">(${enAttente}${confirmations ? `, dont ${confirmations} à confirmer` : ""})</span>` : ""}</button>`).join("");
+        o.cle === "qualifier" ? `<span class="nombre">(${enAttente}${precisions ? `, dont ${precisions}` : ""})</span>` : ""}</button>`).join("");
   }
   function options(liste, valeur, tous) {
     return `<option value="">${esc(tous)}</option>` + liste.map(([v, libelle]) =>
@@ -154,7 +156,7 @@
     const typesSource = [...new Set([...m.sources.values()].map((s) => s.typeSource).filter(Boolean))].sort();
     const champ = (cle, libelle, html) => `<label><span class="lecteur-ecran">${libelle}</span><select data-filtre="${cle}" aria-label="${libelle}">${html}</select></label>`;
     $("filtres").innerHTML = [
-      champ("statut", "Statut", options([["qualifiees", "Qualifiées"], ["aqualifier", "À qualifier"]], f.statut, "Statut : toutes")),
+      champ("statut", "Statut", options([["qualifiees", "Qualifiées"], ["aqualifier", "À qualifier"], ...(m.confirmationInstallee ? [["confirmation", "Confirmation demandée"]] : [])], f.statut, "Statut : toutes")),
       champ("axe", "Axe", options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), f.axe, "Tous les axes")),
       champ("nature", "Nature", options(m.config.natures.map((n) => [n, n]), f.nature, "Toutes les natures")),
       champ("tag", "Tag", options(m.tags.filter((g) => g.statut === "Validé").map((g) => [g.id, g.libelle]), f.tag, "Tous les tags")),
@@ -177,9 +179,11 @@
   function pucesFiche(f) {
     const p = [];
     if (f.statut === S.aQualifier) {
-      p.push('<span class="puce attente">À qualifier</span>');
-      if (f.confirmation) p.push(M.attendConfirmation(etatLiseuse.modele.utilisateur, f)
-        ? '<span class="puce attente">En attente de confirmation</span>' : '<span class="puce confirmation">À confirmer par vous</span>');
+      const u = etatLiseuse.modele.utilisateur;
+      if (!f.confirmation) p.push('<span class="puce attente">À qualifier</span>');
+      else if (M.aDemandeConfirmation(u, f)) p.push('<span class="puce en-cours">Votre demande de confirmation est en cours</span>');
+      else if (M.attendConfirmation(u, f)) p.push('<span class="puce en-cours">En attente de confirmation</span>');
+      else p.push('<span class="puce confirmation">À confirmer par vous</span>');
       if (f.nomAxe) p.push(`<span class="puce grise">Axe pressenti : ${esc(f.nomAxe)}</span>`);
     } else {
       if (f.nomAxe) p.push(`<span class="puce">${esc(f.nomAxe)}</span>`);
@@ -193,7 +197,7 @@
   }
   function carteHtml(f) {
     const apercu = f.statut !== S.aQualifier && f.resume ? f.resume : f.extrait || f.pourquoi;
-    const classes = ["carte", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
+    const classes = ["carte", f.confirmation ? (M.attendConfirmation(etatLiseuse.modele.utilisateur, f) ? "en-cours" : "a-confirmer") : "", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
     return `<li class="${classes}" data-fiche="${f.id}" tabindex="0" aria-label="${esc(f.titre)}${f.lecture ? "" : ", non lue"}">
       <h3>${esc(f.titre)}</h3>
       <div class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f)].filter(Boolean).join(" · "))}</div>
@@ -348,7 +352,7 @@
       ${f.doublonDe ? `<p class="alerte">Doublon de ${lienFiche(f.doublonDe, "cette fiche")} : à rejeter avec le motif « Doublon ».</p>` : ""}
       ${f.procheDe ? `<p class="alerte">Titre très proche de ${lienFiche(f.procheDe, "cette fiche")} : comparez avant de retenir.</p>` : ""}
       ${f.confirmation ? `<p class="alerte" id="confirmation-demandee">${attente
-        ? `<strong>En attente de confirmation ${destinataire}</strong>${f.confirmationParNom ? ", demandée par " + demandeur : ""}.`
+        ? `<strong>En attente de confirmation ${destinataire}</strong>${M.aDemandeConfirmation(m.utilisateur, f) ? ", que vous avez demandée" : f.confirmationParNom ? ", demandée par " + demandeur : ""}.`
         : `<strong>${demandeur} vous demande de confirmer cette qualification.</strong> Relisez, corrigez si besoin, puis confirmez ou rejetez.`}${f.questionConfirmation ? `<br>Question : « ${esc(f.questionConfirmation)} »` : ""}</p>` : ""}
       <div class="grille">
         ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}

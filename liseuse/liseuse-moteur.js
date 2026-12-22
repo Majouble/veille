@@ -27,7 +27,7 @@
       publics: "Publics", interet: "Interet", usages: "Usages", statut: "Statut", motifRejet: "Motif_rejet",
       commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
       aTraiter: "A_traiter",
-      confirmationDemandee: "Confirmation_demandee", questionConfirmation: "Question_confirmation", confirmationParNom: "Confirmation_par_nom",
+      confirmationDemandee: "Confirmation_demandee", questionConfirmation: "Question_confirmation", confirmationPar: "Confirmation_par", confirmationParNom: "Confirmation_par_nom",
     },
     lecture: { agentEmail: "Agent_email", fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter" },
     utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
@@ -151,7 +151,7 @@
         publics: liste(f[F.publics]), interet: f[F.interet] || "", usages: liste(f[F.usages]), statut: f[F.statut] || "",
         motifRejet: f[F.motifRejet] || "", commentaire: f[F.commentaire] || "", droits: f[F.droits] || "", diffusion: f[F.diffusion] || "",
         axeFile: ref(f[F.axeFile]) || ref(f[F.axe]) || ref(f[F.axePressenti]), aTraiter: !!f[F.aTraiter],
-        questionConfirmation: f[F.questionConfirmation] || "", confirmationParNom: f[F.confirmationParNom] || "",
+        questionConfirmation: f[F.questionConfirmation] || "", confirmationPar: ref(f[F.confirmationPar]), confirmationParNom: f[F.confirmationParNom] || "",
       };
       fiche.confirmation = fiche.statut === VALEURS.statuts.aQualifier && !!f[F.confirmationDemandee];
       fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
@@ -184,6 +184,8 @@
   const estConfiee = (u, f) => !!u && (f.axeFile ? u.axesReferent.includes(f.axeFile) : u.role === "Animateur");
   // Confirmation demandée : le référent (ou l'animateur, sans axe) confirme ; les autres attendent, ou annulent la demande
   const attendConfirmation = (u, f) => f.confirmation && !estConfiee(u, f);
+  const aDemandeConfirmation = (u, f) => attendConfirmation(u, f) && !!u && !!u.agent && f.confirmationPar === u.agent;
+  const confirmationsEnAttente = (modele) => modele.fiches.filter((f) => attendConfirmation(modele.utilisateur, f));
   const confirmationsPourMoi = (modele) => modele.fiches.filter((f) => f.confirmation && estConfiee(modele.utilisateur, f));
 
   /* ---------- Fil : onglet, filtres, recherche, tri ---------- */
@@ -197,6 +199,7 @@
     else if (etat.onglet === "qualifier") res = res.filter((f) => f.statut === S.aQualifier && droits(u, f).qualifier);
     if (etat.statut === "qualifiees") res = res.filter((f) => f.statut === S.retenu || f.statut === S.archive);
     else if (etat.statut === "aqualifier") res = res.filter((f) => f.statut === S.aQualifier);
+    else if (etat.statut === "confirmation") res = res.filter((f) => f.confirmation);
     if (etat.axe) res = res.filter((f) => f.axeFile === Number(etat.axe));
     if (etat.nature) res = res.filter((f) => f.nature === etat.nature);
     if (etat.tag) res = res.filter((f) => f.tags.includes(Number(etat.tag)));
@@ -292,7 +295,8 @@
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
     fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
-    actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, attendConfirmation,
+    actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
+    aDemandeConfirmation,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

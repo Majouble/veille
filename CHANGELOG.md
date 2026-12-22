@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.11 (22/12/2026)
+
+- Une demande de confirmation en cours se voit aussi chez son auteur et chez les autres : l'onglet « À qualifier » en donne
+  le nombre, la carte porte un liseré et une pastille orange pleine à la place de « À qualifier », et l'auteur lit
+  « Votre demande de confirmation est en cours ».
+- Le filtre « Statut » propose « Confirmation demandée ».
+
 ## Liseuse 0.1.0-alpha.10 (22/12/2026)
 
 - Correction : un propriétaire ou l'animateur, qui voit toutes les lignes d'Utilisateurs, était pris pour la première personne

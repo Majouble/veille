@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.10 (22/12/2026)**, pour le modèle de données v0.4.5.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.11 (22/12/2026)**, pour le modèle de données v0.4.5.
 
 ### Contenu
 

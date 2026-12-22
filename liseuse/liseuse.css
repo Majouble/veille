@@ -76,10 +76,11 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .cases label, .case-seule { display: flex; gap: 5px; align-items: center; font-size: 14px; }
 .erreur { color: var(--rouge); font-size: 13px; }
 .compteur { font-size: 13px; text-align: right; }
-#q-demande[hidden] { display: none; }
-.puce.attente { background: var(--orange-pale); color: var(--orange); }
 .qualification.a-confirmer { border-color: var(--rouge); }
 .puce.confirmation { background: var(--rouge); color: #fff; }
+.puce.en-cours { background: var(--orange); color: var(--fond); }
+.carte.en-cours { box-shadow: inset -4px 0 0 var(--orange); }
+.carte.a-confirmer { box-shadow: inset -4px 0 0 var(--rouge); }
 .compteur.depasse { color: var(--rouge); font-weight: 600; }
 .champ.invalide input, .champ.invalide select, .champ.invalide textarea { border-bottom-color: var(--rouge); }
 

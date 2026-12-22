@@ -264,6 +264,7 @@
     "veille.extraction": { seuil_caracteres: 500, pages_pdf: 30, plafond_caracteres: 100000, pause_secondes: 2 },
     "veille.dedoublonnage": { proches_jours: 7, seuil_titres: 0.85, parametres_suivi: ["utm_", "xtor", "at_", "fbclid", "gclid"] },
     "veille.signalement": { pourquoi_max: 280, extrait_en_contenu: 2000 },
+    "veille.qualification_obligatoires": ["axe"],
     "veille.liseuse": { lot_cartes: 30, periode_jours: 30 },
     "veille.purge_liens_mois": 6,
     "veille.purge_textes_rejetes_mois": 3,

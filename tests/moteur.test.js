@@ -28,7 +28,11 @@ eq(M.controlerSignalement({ lien: 'https://ex.fr', pourquoi: 'x'.repeat(281) }, 
 eq(M.actionSignalement({ lien: 'https://www.ex.fr/a', titre: ' Mon titre ', pourquoi: 'x' })[3].Titre, 'Mon titre', 'titre saisi gardé');
 eq(M.actionSignalement({ lien: ' https://www.ex.fr/a ', pourquoi: 'Intéressant', usagesPressentis: ['Formation'], axePressenti: '2', extrait: '' }),
   ['AddRecord', 'Fiches_veille', null, { Titre: 'Sans titre (ex.fr)', Lien: 'https://www.ex.fr/a', Pourquoi: 'Intéressant', Usages_pressentis: ['L', 'Formation'], Axe_pressenti: 2, Extrait: '', Voie_entree: 'Formulaire', Statut: 'À qualifier' }], 'action signalement');
-eq(Object.keys(M.controlerQualification({ usages: ['Newsletter'] })), ['resume', 'axe', 'nature', 'publics', 'interet', 'droits', 'diffusion', 'commentaire'], 'RG-05');
+const toutes = { qualification_obligatoires: ['resume', 'axe', 'nature', 'publics', 'interet', 'usages', 'droits', 'diffusion', 'commentaire'] };
+eq(Object.keys(M.controlerQualification({ usages: ['Newsletter'] }, toutes)), ['resume', 'axe', 'nature', 'publics', 'interet', 'droits', 'diffusion', 'commentaire'], 'RG-05, tout exigé');
+eq(Object.keys(M.controlerQualification({ usages: ['Newsletter'] }, m.config)), ['axe'], 'RG-05, par défaut : axe seul');
+eq(M.controlerQualification({ axe: '2' }, m.config), {}, 'axe seul suffit');
+eq(Object.keys(M.controlerQualification({}, { qualification_obligatoires: [] })), [], 'rien d\'exigé');
 eq(M.actionQualification(2, { resume: ' R ', axe: '2', nature: 'Opérationnel', tags: ['2'], publics: ['Second degré'], interet: '2 Moyen', usages: ['Formation'], droits: 'Droits réservés', diffusion: 'Public', commentaire: '' }, true)[3],
   { Resume: 'R', Axe: 2, Nature: 'Opérationnel', Tags: ['L', 2], Publics: ['L', 'Second degré'], Interet: '2 Moyen', Usages: ['L', 'Formation'], Droits: 'Droits réservés', Diffusion: 'Public', Commentaire_analyste: '', Statut: 'Retenu', Motif_rejet: '' }, 'action retenir');
 eq(M.actionLecture(m.parFiche.get(1), { favori: false }), ['UpdateRecord', 'Lectures', 1, { Favori: false }], 'lecture existante');

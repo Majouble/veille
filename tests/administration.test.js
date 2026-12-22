@@ -45,7 +45,7 @@ const serveur = http.createServer((req, res) => {
   verif(JSON.stringify(qp.recalcDeps) === JSON.stringify(['L', st.id]), 'déclencheur Qualifie_par sur Statut');
   verif(JSON.parse(st.widgetOptions).choices.join() === 'À qualifier,Retenu,Rejeté,Archivé', 'choix du statut');
   verif(JSON.parse(col('Fiches_veille', 'Publics').widgetOptions).choices.length === 4, 'publics repris de Config');
-  verif(d.Config.Cle.length === 18 && d.Config.Cle.includes('veille.traitements'), 'Config : 18 clés');
+  verif(d.Config.Cle.length === 19 && d.Config.Cle.includes('veille.traitements'), 'Config : 19 clés');
   await p.waitForSelector('text=Le document est complet');
   verif(true, 'plan vide après installation');
   // pages

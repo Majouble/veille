@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.4 et administration 0.1.0-alpha.3 (22/12/2026)
+
+- Qualification (RG-05) : les rubriques exigées pour « Retenir » se règlent dans Config, clé
+  `veille.qualification_obligatoires`. Par défaut, le temps des essais, seul l'axe est exigé. Valeurs possibles : axe,
+  nature, interet, droits, diffusion, publics, usages, resume, commentaire (ce dernier pour la newsletter seulement).
+- « Relancer la lecture » devient « Récupérer à nouveau le texte ».
+
 ## Liseuse 0.1.0-alpha.3 (22/12/2026)
 
 - « Signaler une lecture » devient « Ajouter une lecture ». Nouveau champ « Titre », facultatif : un titre saisi est gardé,

@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.3 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.4 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -260,7 +260,7 @@
         ${f.lien ? `<a class="bouton" href="${esc(f.lien)}" target="_blank" rel="noopener noreferrer">Lire l'article sur le site</a>` : ""}
         <button type="button" data-geste="favori" aria-pressed="${!!l.favori}">${l.favori ? "★ Favori" : "☆ Favori"}</button>
         <button type="button" data-geste="proposer" aria-pressed="${!!l.propose}">Proposer pour la newsletter</button>
-        ${d.relancer ? '<button type="button" class="secondaire" data-geste="relancer">Relancer la lecture</button>' : ""}
+        ${d.relancer ? '<button type="button" class="secondaire" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}
       </div>
       ${d.qualifier ? qualificationHtml(f) : ""}
       ${f.statut !== S.aQualifier && (f.resume || f.commentaire) ? `<section><h3>Résumé</h3><p>${esc(f.resume)}</p>
@@ -315,7 +315,9 @@
     const axe = f.axe || f.axePressenti || "";
     const lienFiche = (id, texte) => (m.parFiche.get(id) ? `<button type="button" class="lien" data-ouvrir="${id}">${esc(texte)}</button>` : esc(texte) + " (non visible)");
     const tagsValides = m.tags.filter((g) => g.statut === "Validé").sort((a, b) => (b.axe === axe) - (a.axe === axe));
-    const champ = (id, libelle, html) => `<label class="champ" data-champ="${id}"><span>${libelle}</span>${html}<span class="erreur" data-erreur="${id}"></span></label>`;
+    const exigees = M.obligatoires(m.config);
+    const marque = (id) => (exigees.includes(id) && id !== "commentaire" ? " (obligatoire)" : "");
+    const champ = (id, libelle, html) => `<label class="champ" data-champ="${id}"><span>${libelle}${marque(id)}</span>${html}<span class="erreur" data-erreur="${id}"></span></label>`;
     const selection = (id, valeurs, valeur) => `<select id="q-${id}">${options(valeurs, valeur, "—")}</select>`;
     return `<section class="qualification" id="qualification"><h3>Qualification</h3>
       ${f.doublonDe ? `<p class="alerte">Doublon de ${lienFiche(f.doublonDe, "cette fiche")} : à rejeter avec le motif « Doublon ».</p>` : ""}
@@ -328,8 +330,8 @@
         ${champ("droits", "Droits", selection("droits", V.droits.map((n) => [n, n]), f.droits))}
         ${champ("diffusion", "Diffusion", selection("diffusion", V.diffusions.map((n) => [n, n]), f.diffusion))}
       </div>
-      <fieldset class="champ" data-champ="publics"><legend>Publics</legend>${cases("publics", m.config.publics.map((p) => [p, p]), f.publics)}<span class="erreur" data-erreur="publics"></span></fieldset>
-      <fieldset class="champ" data-champ="usages"><legend>Usages</legend>${cases("usages", V.usages.map((u) => [u, u]), f.usages.length ? f.usages : f.usagesPressentis)}<span class="erreur" data-erreur="usages"></span></fieldset>
+      <fieldset class="champ" data-champ="publics"><legend>Publics${marque("publics")}</legend>${cases("publics", m.config.publics.map((p) => [p, p]), f.publics)}<span class="erreur" data-erreur="publics"></span></fieldset>
+      <fieldset class="champ" data-champ="usages"><legend>Usages${marque("usages")}</legend>${cases("usages", V.usages.map((u) => [u, u]), f.usages.length ? f.usages : f.usagesPressentis)}<span class="erreur" data-erreur="usages"></span></fieldset>
       <fieldset class="champ"><legend>Tags</legend>${cases("tags", tagsValides.map((g) => [g.id, g.libelle]), f.tags)}
         <div class="actions"><input id="q-nouveau-tag" placeholder="Proposer un tag" aria-label="Proposer un tag"><button type="button" class="secondaire" data-geste="proposer-tag">Proposer</button></div></fieldset>
       ${champ("resume", "Résumé", `<textarea id="q-resume" rows="3">${esc(f.resume || "")}</textarea>`)}
@@ -356,7 +358,7 @@
   }
   async function retenir(f) {
     const q = lireQualification();
-    if (!montrerErreurs($("qualification"), M.controlerQualification(q))) return message("Il manque des informations pour retenir la fiche.", true);
+    if (!montrerErreurs($("qualification"), M.controlerQualification(q, etatLiseuse.modele.config))) return message("Il manque des informations pour retenir la fiche.", true);
     const nouveau = f.statut !== S.retenu;
     const r = await ecrire([M.actionQualification(f.id, q, nouveau)],
       nouveau ? (etatLiseuse.onglet === "qualifier" ? "Fiche retenue : elle quitte la file « À qualifier »." : "Fiche retenue.") : "Qualification enregistrée.");
@@ -377,7 +379,7 @@
       case "proposer": return ecrire([M.actionLecture(f, { propose: !(f.lecture && f.lecture.propose) })], f.lecture && f.lecture.propose ? "Proposition retirée." : "Proposée à l'animateur pour la newsletter.");
       case "note": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { note: $("note").value.trim() })], "Note enregistrée : vous seul la voyez.");
       case "remarque": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { remarque: $("remarque").value.trim() })], "Remarque transmise au référent, sans votre nom.");
-      case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Relance demandée : le texte sera relu dans quelques minutes.");
+      case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Demande envoyée : le texte sera récupéré à nouveau dans quelques minutes.");
       case "retenir": return retenir(f);
       case "rejeter": return rejeter(f);
       case "proposer-tag": {

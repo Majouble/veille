@@ -5,7 +5,7 @@
    connectée, filtres et recherche, contrôles avant écriture, actions Grist à envoyer. Testé seul (tests/moteur.test.js).
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
-     lireConfig, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification,
+     lireConfig, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires,
      actionSignalement, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance.
    Utilise : rien (fonctions pures).
    ===================================================================== */
@@ -49,6 +49,7 @@
     publics: [], natures: ["Réglementaire et normatif", "Opérationnel", "Stratégique et analyse"], texte_integral: "toutes",
     liseuse: { lot_cartes: 30, periode_jours: 30 }, signalement: { pourquoi_max: 280, extrait_en_contenu: 2000 },
     dedoublonnage: { parametres_suivi: ["utm_", "xtor", "at_", "fbclid", "gclid"] },
+    qualification_obligatoires: ["axe"],
   };
 
   /* ---------- Lecture des tables (format colonnes de fetchTable) ---------- */
@@ -202,18 +203,23 @@
     else if (saisie.pourquoi.length > max) erreurs.pourquoi = `${max} caractères au plus (${saisie.pourquoi.length} saisis)`;
     return erreurs;
   }
-  // RG-05 : ce qu'exige « Retenir »
-  function controlerQualification(q) {
+  // RG-05 : ce qu'exige « Retenir ». Les rubriques obligatoires sont dans Config (veille.qualification_obligatoires).
+  const MANQUES = {
+    resume: "Le résumé est obligatoire", axe: "Choisissez un axe", nature: "Choisissez une nature", publics: "Cochez au moins un public",
+    interet: "Choisissez un intérêt", usages: "Cochez au moins un usage", droits: "Choisissez les droits", diffusion: "Choisissez une diffusion",
+    commentaire: "Le commentaire d'analyste est obligatoire pour la newsletter",
+  };
+  function obligatoires(config) {
+    const l = config.qualification_obligatoires;
+    return Array.isArray(l) ? l.filter((c) => c in MANQUES) : DEFAUTS.qualification_obligatoires;
+  }
+  function controlerQualification(q, config) {
     const e = {};
-    if (!String(q.resume || "").trim()) e.resume = "Le résumé est obligatoire";
-    if (!q.axe) e.axe = "Choisissez un axe";
-    if (!q.nature) e.nature = "Choisissez une nature";
-    if (!q.publics || !q.publics.length) e.publics = "Cochez au moins un public";
-    if (!q.interet) e.interet = "Choisissez un intérêt";
-    if (!q.usages || !q.usages.length) e.usages = "Cochez au moins un usage";
-    if (!q.droits) e.droits = "Choisissez les droits";
-    if (!q.diffusion) e.diffusion = "Choisissez une diffusion";
-    if ((q.usages || []).includes("Newsletter") && !String(q.commentaire || "").trim()) e.commentaire = "Le commentaire d'analyste est obligatoire pour la newsletter";
+    for (const c of obligatoires(config)) {
+      if (c === "commentaire" && !(q.usages || []).includes("Newsletter")) continue; // exigé pour la newsletter seulement
+      const v = q[c];
+      if (Array.isArray(v) ? !v.length : !String(v || "").trim()) e[c] = MANQUES[c];
+    }
     return e;
   }
 
@@ -252,7 +258,7 @@
 
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, preparer, droits,
-    fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, actionSignalement, actionQualification,
+    fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance,
   };
   racine.LiseuseMoteur = api;

@@ -219,11 +219,12 @@
 
   /* ---------- Actions Grist ---------- */
   const F = COLONNES.fiche;
+  // Titre saisi : gardé par n8n ; « Sans titre (site) » : remplacé par celui de la page à la lecture (W1a)
   function actionSignalement(saisie) {
     let site = "";
     try { site = new URL(saisie.lien).hostname.replace(/^www\./, ""); } catch (_) { /* contrôlé avant */ }
     return ["AddRecord", TABLES.fiches, null, {
-      [F.titre]: `Sans titre (${site})`, [F.lien]: saisie.lien.trim(), [F.pourquoi]: saisie.pourquoi.trim(),
+      [F.titre]: String(saisie.titre || "").trim() || `Sans titre (${site})`, [F.lien]: saisie.lien.trim(), [F.pourquoi]: saisie.pourquoi.trim(),
       [F.usagesPressentis]: versListe(saisie.usagesPressentis || []), [F.axePressenti]: Number(saisie.axePressenti) || 0,
       [F.extrait]: String(saisie.extrait || "").trim(), [F.voie]: "Formulaire", [F.statut]: VALEURS.statuts.aQualifier,
     }];

@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.3 (22/12/2026)
+
+- « Signaler une lecture » devient « Ajouter une lecture ». Nouveau champ « Titre », facultatif : un titre saisi est gardé,
+  sinon la fiche s'appelle « Sans titre (site) » jusqu'à ce que n8n lise celui de la page.
+
 ## Liseuse 0.1.0-alpha.2 (22/12/2026)
 
 - Signaler une lecture : compteur de caractères sous le « Pourquoi », en rouge dès que la limite est dépassée ; le champ

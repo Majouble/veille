@@ -25,6 +25,7 @@ eq(M.texteAffichable({ texte_integral: 'cfc' }, m.parFiche.get(2)), true, 'cfc c
 eq(M.texteAffichable({ texte_integral: 'licence_ouverte' }, m.parFiche.get(2)), false, 'licence ouverte');
 eq(Object.keys(M.controlerSignalement({ lien: 'exemple.fr', pourquoi: '' }, m.config)), ['lien', 'pourquoi'], 'signalement invalide');
 eq(M.controlerSignalement({ lien: 'https://ex.fr', pourquoi: 'x'.repeat(281) }, m.config).pourquoi, '280 caractères au plus (281 saisis)', 'pourquoi trop long');
+eq(M.actionSignalement({ lien: 'https://www.ex.fr/a', titre: ' Mon titre ', pourquoi: 'x' })[3].Titre, 'Mon titre', 'titre saisi gardé');
 eq(M.actionSignalement({ lien: ' https://www.ex.fr/a ', pourquoi: 'Intéressant', usagesPressentis: ['Formation'], axePressenti: '2', extrait: '' }),
   ['AddRecord', 'Fiches_veille', null, { Titre: 'Sans titre (ex.fr)', Lien: 'https://www.ex.fr/a', Pourquoi: 'Intéressant', Usages_pressentis: ['L', 'Formation'], Axe_pressenti: 2, Extrait: '', Voie_entree: 'Formulaire', Statut: 'À qualifier' }], 'action signalement');
 eq(Object.keys(M.controlerQualification({ usages: ['Newsletter'] })), ['resume', 'axe', 'nature', 'publics', 'interet', 'droits', 'diffusion', 'commentaire'], 'RG-05');

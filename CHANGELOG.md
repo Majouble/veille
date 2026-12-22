@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.15 (22/12/2026)
+
+- Trois bandes verticales sur toute la hauteur : fil, lecture, qualification. Le titre et les boutons de la fiche restent dans
+  celle du milieu. Bandeaux resserrés sur un écran peu haut ; « Retenir », le motif et « Rejeter » sur une ligne.
+- Propositions d'Albert : dit quand aucun axe ni tag de la liste ne correspond, et quand il n'a eu que le titre. Dans ce cas,
+  l'intérêt n'est plus montré.
+
 ## Préqualification par Albert : W1b, liseuse 0.1.0-alpha.14, administration 0.1.0-alpha.8, modèle 0.4.6 (22/12/2026)
 
 - W1b · Préqualification par Albert (nouveau) : tous les quarts d'heure de 7 h à 21 h, douze fiches à qualifier au plus. Albert

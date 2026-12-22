@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.14 (22/12/2026)**, pour le modèle de données v0.4.6.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.15 (22/12/2026)**, pour le modèle de données v0.4.6.
 
 ### Contenu
 
@@ -59,7 +59,7 @@ reporte là, et seulement là.
 
 ```
 node tests/moteur.test.js      # règles : 47 vérifications
-node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 79 vérifications (Playwright)
+node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 81 vérifications (Playwright)
 node tests/mise-a-jour.test.js # versions cohérentes et rechargement automatique : 11 vérifications (Playwright)
 ```
 

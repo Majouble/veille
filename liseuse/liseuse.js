@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.14 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.15 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -297,7 +297,7 @@
     const retenue = f.statut !== S.aQualifier;
     zone.hidden = false;
     zone.dataset.fiche = f.id;
-    zone.innerHTML = `<div class="fiche">
+    zone.innerHTML = `<div class="fiche${d.qualifier ? " avec-qualification" : ""}"><div class="lecture">
       <header class="tete-fiche ${classeAxe(f)}">
         <button type="button" class="retour secondaire" data-geste="fermer">← Retour au fil</button>
         ${pucesFiche(f)}
@@ -310,8 +310,7 @@
         <button type="button" data-geste="favori" aria-pressed="${!!l.favori}">${l.favori ? "★ Favori" : "☆ Favori"}</button>
         <button type="button" data-geste="proposer" aria-pressed="${!!l.propose}">Proposer pour la newsletter</button>
       </div>
-      <div class="corps${d.qualifier ? " avec-qualification" : ""}">
-        <div class="lecture">
+      <div class="corps">
           ${f.pourquoi ? `<section class="encart pourquoi"><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
           ${essentielHtml(f)}
           ${retenue && f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste</h3><p>${esc(f.commentaire)}</p></section>` : ""}
@@ -324,9 +323,8 @@
           <section class="encart note"><h3>Ma note personnelle</h3>
             <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
             <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>
-        </div>
-        ${d.qualifier ? qualificationHtml(f) : ""}
-      </div></div>`;
+      </div></div>
+      ${d.qualifier ? qualificationHtml(f) : ""}</div>`;
     defilants().forEach((e, i) => e && (e.scrollTop = hauteurs[i]));
     montrerDemande();
     afficherTexte(f);
@@ -380,10 +378,14 @@
     if (f.iaStatut === "Demandée") return `<p class="propositions meta">Albert prépare ses propositions. Il passe tous les quarts d'heure, de 7 h à 21 h.</p>`;
     const redemander = iaActive() ? '<button type="button" class="lien" data-geste="demander-ia">Redemander à Albert</button>' : "";
     if (!f.ia) return iaActive() ? `<p class="propositions meta">Pas encore de proposition d'Albert. ${redemander.replace("Redemander", "Demander")}</p>` : "";
-    const lignes = [["Axe", f.ia.nomAxe], ["Intérêt", f.ia.interet], ["Tags", f.ia.libellesTags.join(", ")], ["Résumé", f.ia.resume ? "la synthèse affichée avec l'article" : ""]].filter(([, v]) => v);
+    const titreSeul = f.ia.base === "Titre seul";
+    const reprenable = f.ia.axe || f.ia.interet || f.ia.tags.length || f.ia.resume;
+    const lignes = [["Axe", f.ia.nomAxe || "aucun de la liste ne correspond"], ["Intérêt", f.ia.interet], ["Tags", f.ia.libellesTags.join(", ") || "aucun de la liste ne correspond"],
+      ["Résumé", f.ia.resume ? "la synthèse affichée avec l'article" : ""]].filter(([, v]) => v);
     return `<div class="propositions"><h4>Propositions d'Albert</h4>
-      ${lignes.length ? `<dl>${lignes.map(([n, v]) => `<dt>${n}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="meta">Albert n'a rien pu proposer${f.ia.base === "Titre seul" ? " à partir du titre seul : fournissez le texte" : ""}.</p>`}
-      <div class="actions">${lignes.length ? '<button type="button" data-geste="reprendre-ia">Reprendre ces propositions</button>' : ""}${redemander}</div></div>`;
+      ${titreSeul ? "<p>Albert n'a eu que le titre : il ne rédige pas de synthèse. Fournissez le texte pour une vraie proposition.</p>" : ""}
+      <dl>${lignes.map(([n, v]) => `<dt>${n}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      <div class="actions">${reprenable ? '<button type="button" data-geste="reprendre-ia">Reprendre ces propositions</button>' : ""}${redemander}</div></div>`;
   }
   // Remplit le formulaire sans rien enregistrer : l'agent corrige, puis retient
   function reprendrePropositions(f) {

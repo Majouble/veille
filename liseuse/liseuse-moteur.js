@@ -163,7 +163,9 @@
       const axeIa = parAxe.get(ref(f[F.iaAxe]));
       fiche.ia = fiche.iaStatut !== "Proposée" ? null : {
         resume: f[F.iaResume] || "", base: f[F.iaBase] || "", axe: axeIa ? axeIa.id : 0, nomAxe: axeIa ? axeIa.nom : "",
-        tags: tagsIa.map((g) => g.id), libellesTags: tagsIa.map((g) => g.libelle), interet: VALEURS.interets[Number(f[F.iaScore]) - 1] || "",
+        tags: tagsIa.map((g) => g.id), libellesTags: tagsIa.map((g) => g.libelle), 
+        // un intérêt jugé sur le titre seul ne vaut rien : il n'est pas montré
+        interet: f[F.iaBase] === "Titre seul" ? "" : VALEURS.interets[Number(f[F.iaScore]) - 1] || "",
       };
       fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
       fiche.lecture = lectures.get(fiche.id) || null;

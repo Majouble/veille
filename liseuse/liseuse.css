@@ -59,7 +59,7 @@ textarea { width: 100%; resize: vertical; }
 .onglets .nombre { font-weight: 400; margin-left: 4px; }
 
 .contenu { flex: 1; display: flex; min-height: 0; }
-.fil { flex: 0 0 clamp(300px, 32%, 460px); overflow-y: auto; border-right: 1px solid var(--trait); }
+.fil { flex: 0 0 clamp(280px, 27%, 420px); overflow-y: auto; border-right: 1px solid var(--trait); }
 .detail { flex: 1; overflow-y: auto; container: detail / size; }
 .cartes { list-style: none; margin: 0; padding: 0; }
 .carte { padding: 12px 16px 12px 22px; border-bottom: 1px solid var(--trait); cursor: pointer; position: relative; }
@@ -83,9 +83,10 @@ textarea { width: 100%; resize: vertical; }
 .pied-fil { text-align: center; color: var(--discret); font-size: 13px; padding: 14px; margin: 0; }
 .vide { padding: 30px 20px; text-align: center; color: var(--discret); }
 
-/* Fiche ouverte : on lit d'abord. Large : lecture à gauche, qualification à droite, chacune défilant
-   seule, les boutons Retenir et Rejeter toujours visibles.
+/* Fiche ouverte : on lit d'abord. Large : trois bandes verticales (fil, lecture, qualification), chacune défilant seule sur
+   toute la hauteur, les boutons Retenir et Rejeter toujours visibles.
    Étroite : qualification sous le texte, atteinte par le bouton « Qualifier » de la barre, qui reste à l'écran. */
+.lecture { display: contents; }
 .tete-fiche { padding: 14px 24px 4px; border-top: 5px solid var(--axe); }
 .detail h2 { margin: 6px 0 4px; font-size: 24px; line-height: 1.25; }
 .tete-fiche .meta { margin: 0; }
@@ -95,7 +96,7 @@ textarea { width: 100%; resize: vertical; }
 .barre-fiche { position: sticky; top: 0; z-index: 3; margin: 0; padding: 8px 24px; background: var(--fond); border-bottom: 1px solid var(--trait); }
 .barre-fiche > * { font-size: 14px; }
 .corps { padding: 0 24px 40px; }
-.lecture section { margin-top: 16px; }
+.corps section { margin-top: 16px; }
 .essentiel { font-size: 17px; line-height: 1.6; padding: 14px 18px; }
 .encart.extrait { border-color: var(--axe, var(--trait)); background: var(--fond-2); }
 .encart p + p { margin-top: 0.6em; }
@@ -106,6 +107,7 @@ textarea { width: 100%; resize: vertical; }
 .propositions { margin: 0 0 12px; }
 div.propositions { padding: 10px 12px; border-left: 4px solid var(--ia); background: var(--ia-pale); }
 .propositions h4 { margin: 0 0 6px; font-size: 14px; color: var(--ia); }
+.propositions p { margin: 0 0 8px; font-size: 14px; }
 .propositions dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 14px; }
 .propositions dt { color: var(--discret); }
 .propositions dd { margin: 0; }
@@ -125,20 +127,20 @@ div.propositions { padding: 10px 12px; border-left: 4px solid var(--ia); backgro
 .encart.resume { border-color: var(--vert); background: var(--vert-pale); }
 .encart.commentaire, .encart.note { border-color: var(--jaune); background: var(--jaune-pale); }
 .encart.note textarea { background: var(--fond); }
-@container detail (min-width: 780px) {
+@container detail (min-width: 700px) {
   .vers-qualification { display: none; }
-  .fiche { height: 100cqh; display: flex; flex-direction: column; }
-  .corps { flex: 1; min-height: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-  .corps.avec-qualification { grid-template-columns: minmax(0, 1fr) minmax(330px, 38%); }
-  .lecture { overflow-y: auto; padding: 0 24px 40px; }
-  .avec-qualification .qualification { overflow-y: auto; margin: 0; padding-bottom: 0; border-width: 4px 0 0 1px; border-radius: 0; }
-  .avec-qualification .decision { position: sticky; bottom: 0; margin: 12px -14px 0; padding: 10px 14px; background: var(--fond-2); border-top: 1px solid var(--trait); }
-  .decision .retenir { flex: 1 1 100%; }
+  .fiche { height: 100cqh; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .fiche.avec-qualification { grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); }
+  .lecture { display: block; overflow-y: auto; }
+  .avec-qualification .qualification { overflow-y: auto; margin: 0; padding-bottom: 0; border-width: 5px 0 0 1px; border-radius: 0; }
+  .decision { position: sticky; bottom: 0; margin: 12px -14px 0; padding: 8px 14px; background: var(--fond-2); border-top: 1px solid var(--trait); }
+  .decision .retenir { flex: 1 1 90px; }
   .decision .espace { display: none; }
-  .decision select { flex: 1; }
+  .decision select { flex: 1 1 80px; }
+  .decision button { padding: 6px 10px; }
 }
 .alerte { padding: 10px 12px; border-left: 4px solid var(--orange); background: var(--orange-pale); margin-top: 12px; }
-.qualification { border: 1px solid var(--trait); border-top: 4px solid var(--bleu); border-radius: 6px; padding: 14px; margin-top: 16px; background: var(--fond-2); scroll-margin-top: 70px; }
+.qualification { border: 1px solid var(--trait); border-top: 4px solid var(--bleu); border-radius: 6px; padding: 14px; margin: 0 24px 40px; background: var(--fond-2); scroll-margin-top: 70px; }
 .qualification input, .qualification select, .qualification textarea { background: var(--fond); }
 .retenir { background: var(--vert); border-color: var(--vert); color: var(--fond); }
 .rejeter { border-color: var(--rouge); color: var(--rouge); }
@@ -171,14 +173,29 @@ dialog h2 { margin: 0; font-size: 20px; color: var(--bleu); }
   .fil { flex: 1; border-right: 0; }
   .detail { position: fixed; inset: 0; z-index: 10; background: var(--fond); }
   .tete-fiche, .corps { padding-left: 16px; padding-right: 16px; }
-  .corps { padding-bottom: 150px; }
   .detail .retour { display: inline-flex; margin-bottom: 8px; }
   .barre-fiche { position: fixed; left: 0; right: 0; top: auto; bottom: 0; padding: 8px 12px; gap: 6px; border-top: 1px solid var(--trait); border-bottom: 0; }
   .barre-fiche > * { flex: 1 1 40%; justify-content: center; padding: 6px 8px; font-size: 13px; }
-  .qualification { scroll-margin-top: 10px; }
+  .corps { padding-bottom: 20px; }
+  .qualification { margin: 0 16px 150px; scroll-margin-top: 10px; }
+  .fiche:not(.avec-qualification) .corps { padding-bottom: 150px; }
   #bouton-signaler { position: fixed; right: 16px; bottom: 16px; z-index: 5; background: var(--bleu); color: var(--sur-bleu); border-color: var(--bleu); box-shadow: 0 4px 14px rgb(0 0 0 / 25%); }
   .filtres select { max-width: none; width: 100%; }
   .filtres label { flex: 1 1 45%; }
 }
 .qualification fieldset { margin-top: 12px; }
 .qualification .champ { margin-top: 8px; }
+/* Écran peu haut : les bandeaux se resserrent pour laisser la place à la fiche */
+@media (max-height: 760px) and (min-width: 761px) {
+  .entete { padding: 3px 16px; }
+  .entete button { min-height: 32px; padding: 2px 12px; }
+  .entete h1 { font-size: 18px; }
+  .onglets button { min-height: 40px; }
+  .recherche { margin: 4px 0; }
+  .recherche input { padding: 4px 9px; }
+  #bouton-filtres { min-height: 32px; padding: 2px 12px; }
+  .filtres { padding: 4px 16px; }
+  .filtres select { padding: 4px 9px; }
+  .tete-fiche { padding-top: 8px; }
+  .detail h2 { font-size: 20px; }
+}

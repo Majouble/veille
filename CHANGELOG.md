@@ -7,6 +7,8 @@
 - W1b : reprend une fiche traitée sur son titre seul quand un extrait arrive. Un extrait suffit à partir de 120 caractères (200 avant).
 - W1a : quand la page ne fait que présenter un document (cas de la Cour des comptes), son PDF est lu à sa place : la synthèse de
   préférence au rapport entier, sur le même site, dans le respect de robots.txt ; ni réponses, ni communiqués, ni annexes.
+- Lecture essayée sur les douze sources réelles : corps de page mieux repéré (Localtis), chapô dans `<lead>`, sommaire non compté
+  comme du texte (Sénat). L'essai se relance avec `n8n/tests/sources-reelles.js`.
 - W1b : pas de synthèse quand l'extrait ne dit rien du sujet du titre (présentation générale d'une collection).
 - Les trois workflows sont à réimporter. Les pages de Vie publique restent illisibles pour n8n : le site exige un navigateur.
 

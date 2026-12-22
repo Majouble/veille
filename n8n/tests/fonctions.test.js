@@ -26,6 +26,9 @@ eq(e.titre,'Titre OG','titre og'); eq(e.date,Math.floor(Date.parse('2026-12-12T0
 eq(e.texte.startsWith('Titre\nPremier paragraphe texte'),true,'texte article'); eq(/Menu|Navigation|Pied|Partager/.test(e.texte),false,'sans menus'); eq(e.payant,false,'non payant');
 const ld=`<html><head><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"X"},{"@type":["NewsArticle"],"headline":"Titre LD","datePublished":"2026-12-11T10:00:00Z","articleBody":"${'Corps complet. '.repeat(50)}"}]}</script></head><body><p>court</p></body></html>`;
 const e2=extrairePage(ld,'https://ex.org/a',500); eq([e2.titre,e2.date],['Titre LD',Math.floor(Date.parse('2026-12-11T10:00:00Z')/1000)],'json-ld'); eq(e2.texte.length>500,true,'corps ld');
+const vignettes=`<html><body><main><h1>Dossier</h1><p>${'Le vrai contenu de la page. '.repeat(30)}</p><article><p>Autre article</p></article><article><p>Encore un autre</p></article></main></body></html>`;
+eq(extrairePage(vignettes,'https://ex.org/d',500).texte.includes('Le vrai contenu'),true,'vignettes <article> ignorées');
+eq(lireFlux('<rss><item><title>D</title><link>https://ex.org/1</link><lead>&lt;p&gt;Le chapô&lt;/p&gt;</lead></item></rss>','https://ex.org')[0].extrait,'Le chapô','chapô dans <lead>');
 const pay=`<html><body><article><p>Début de l'article.</p><p>Cet article est réservé aux abonnés.</p></article></body></html>`;
 eq(extrairePage(pay,'https://ex.org/p',500).payant,true,'payant');
 const robots=`User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /prive/\nAllow: /prive/public/\nDisallow: /*.pdf$\n`;

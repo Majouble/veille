@@ -123,6 +123,7 @@ const pdfDe = (liens) => run(W1A, 'Chercher le PDF joint', [{ json: { html: pres
 eq(pdfDe([['/f/reponses.pdf', 'Réponses des administrations'], ['/f/rapport.pdf', 'Rapport et sa réponse'], ['/f/s%C3%A9.pdf', 'Synthèse']]), 'https://a.fr/f/s%C3%A9.pdf', 'PDF joint : la synthèse d\'abord');
 eq(pdfDe([['/f/reponses.pdf', 'Réponses des administrations'], ['/f/rapport.pdf', 'Rapport et sa réponse']]), 'https://a.fr/f/rapport.pdf', 'PDF joint : le rapport, pas la réponse');
 eq([pdfDe([['https://autre.fr/x.pdf', 'Rapport'], ['/prive/x.pdf', 'Rapport'], ['/f/c.pdf', 'Communiqué de presse']]), run(W1A, 'Chercher le PDF joint', [{ json: { html } }])[0].json.pdf], ['', ''], 'PDF joint : ni autre site, ni interdit par robots.txt, ni communiqué ; ni quand la page a son texte');
+eq(run(W1A, 'Chercher le PDF joint', [{ json: { html: '<main><ul>' + '<li>I. UN TITRE DE SOMMAIRE ASSEZ LONG POUR FAIRE PLUS DE QUATRE-VINGTS CARACTÈRES, SANS PHRASE</li>'.repeat(20) + '</ul><a href="/f/r.pdf">Le rapport au format PDF</a></main>' } }])[0].json.pdf, 'https://a.fr/f/r.pdf', 'PDF joint : un sommaire ne compte pas comme du texte');
 pdfDe([['/f/rapport.pdf', 'Rapport']]);
 const exj = run(W1A, 'Extraire', run(W1A, 'Rapprocher le PDF', [{ json: { text: 'Outre-mer. '.repeat(100) } }]));
 eq([exj[0].json.origine, exj[0].json.pdf, exj[0].json.titre, exj[0].json.texte.startsWith('Outre-mer.')], ['Page', true, 'Rapport sur les outre-mer', true], 'texte du PDF joint, titre de la page');

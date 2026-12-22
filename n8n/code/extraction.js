@@ -39,9 +39,12 @@ function blocPrincipal(html) {
   h = h.replace(/<(nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ');
   h = h.replace(/<(div|section|ul)\b[^>]*(class|id)\s*=\s*["'][^"']*(menu|breadcrumb|fil-ariane|share|partage|cookie|newsletter|related|pagination|sidebar)[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi, ' ');
   const articles = [...h.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)].map((m) => texteBrut(m[1]));
-  if (articles.length) return articles.sort((a, b) => b.length - a.length)[0];
+  const article = articles.sort((a, b) => b.length - a.length)[0] || '';
   const main = h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || h.match(/<[^>]+role\s*=\s*["']main["'][^>]*>([\s\S]*)/i);
-  if (main) return texteBrut(main[1]);
+  const principal = main ? texteBrut(main[1]) : '';
+  // des <article> bien plus courts que le corps de la page ne sont que des vignettes vers d'autres articles
+  if (article && (article.length >= 500 || article.length * 2 >= principal.length)) return article;
+  if (main) return principal;
   const corps = h.match(/<body\b[^>]*>([\s\S]*?)(<\/body>|$)/i);
   return texteBrut(corps ? corps[1] : h);
 }

@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.2 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.3 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.2";
+  const VERSION_MODELE = "0.4.3";
 
   const TABLES = [
     { id: "Agents", colonnes: [
@@ -145,6 +145,9 @@
       {"id": "Nb_favoris", "type": "Int", "formule": "len(Lectures.lookupRecords(Fiche=$id, Favori=True))"},
       {"id": "Nb_propositions", "type": "Int", "formule": "len(Lectures.lookupRecords(Fiche=$id, Propose_newsletter=True))"},
       {"id": "Remarques", "type": "Text", "formule": "\"\\n\".join(l.Remarque for l in Lectures.lookupRecords(Fiche=$id) if l.Remarque)"},
+      {"id": "Question_concours", "type": "Text"},
+      {"id": "Concours_par", "type": "Ref:Agents", "initiale": "Agents.lookupOne(Email=user.Email) if $Question_concours else None", "declencheur": "Question_concours"},
+      {"id": "Concours_par_nom", "type": "Text", "formule": "a = $Concours_par\nreturn \" \".join(x for x in (a.Prenom, a.Nom) if x) or a.Email or \"\""},
       {"id": "Utilise_dans", "type": "RefList:Productions", "formule": "Production_fiches.lookupRecords(Fiche=$id).Production"},
       {"id": "Publie", "type": "Bool", "formule": "any(p.Statut == \"Diffusée\" for p in $Utilise_dans)"},
       {"id": "Statut_versement", "type": "Choice", "choix": ["Proposé", "Versé", "Écarté"]},
@@ -311,8 +314,8 @@
       [ROLE("Animateur"), "+CRUD", "animateur : toutes les fiches (RG-14, RG-16)"],
       [ROLE("Automate"), "+CRU-D", "n8n : crée et complète les fiches, sans supprimer"],
       ["rec.Referent_email == user.Email or rec.Suppleant_email == user.Email", "+U", "référent et suppléant : fiches de leur axe (RG-14, RG-39)"],
-      ['rec.Signale_par_email == user.Email and rec.Statut == "À qualifier" and newRec.Statut == "À qualifier"', "+U", "contributeur : son signalement tant qu'il est à qualifier (RG-13)"],
-      [`${ROLE("Contributeur")} and newRec.Statut == "À qualifier"`, "+C", "contributeur : signaler une lecture"],
+      [`${ROLE("Contributeur")} and rec.Statut != "Archivé"`, "+U", "contributeur : qualifie et corrige toutes les fiches, sauf archivées (RG-13, RG-14)"],
+      [`${ROLE("Contributeur")} and newRec.Statut == "À qualifier"`, "+C", "contributeur : ajouter une lecture"],
     ] },
     { table: "Textes", colonnes: "*", regles: [...tete("Textes"),
       [AUTRE_BUREAU, "-CRUD", "texte d'une fiche interne à un autre bureau"],

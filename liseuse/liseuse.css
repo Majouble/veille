@@ -75,6 +75,7 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .cases label { display: flex; gap: 5px; align-items: center; font-size: 14px; }
 .erreur { color: var(--rouge); font-size: 13px; }
 .compteur { font-size: 13px; text-align: right; }
+.puce.concours { background: var(--rouge); color: #fff; }
 .compteur.depasse { color: var(--rouge); font-weight: 600; }
 .champ.invalide input, .champ.invalide select, .champ.invalide textarea { border-bottom-color: var(--rouge); }
 

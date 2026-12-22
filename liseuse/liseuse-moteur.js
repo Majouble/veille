@@ -6,13 +6,13 @@
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
      lireConfig, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires,
-     actionSignalement, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance.
+     actionSignalement, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConcours, concoursPourMoi.
    Utilise : rien (fonctions pures).
    ===================================================================== */
 (function (racine) {
   "use strict";
 
-  /* ---------- Noms du modèle v0.4.1 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
+  /* ---------- Noms du modèle v0.4.3 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
   const TABLES = {
     fiches: "Fiches_veille", lectures: "Lectures", utilisateurs: "Utilisateurs", agents: "Agents", axes: "Axes",
     tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus",
@@ -27,6 +27,7 @@
       publics: "Publics", interet: "Interet", usages: "Usages", statut: "Statut", motifRejet: "Motif_rejet",
       commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
       remarques: "Remarques", aTraiter: "A_traiter",
+      questionConcours: "Question_concours", concoursParNom: "Concours_par_nom",
     },
     lecture: { fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter", remarque: "Remarque" },
     utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
@@ -137,14 +138,18 @@
         publics: liste(f[F.publics]), interet: f[F.interet] || "", usages: liste(f[F.usages]), statut: f[F.statut] || "",
         motifRejet: f[F.motifRejet] || "", commentaire: f[F.commentaire] || "", droits: f[F.droits] || "", diffusion: f[F.diffusion] || "",
         axeFile: ref(f[F.axeFile]) || ref(f[F.axe]) || ref(f[F.axePressenti]), remarques: f[F.remarques] || "", aTraiter: !!f[F.aTraiter],
+        questionConcours: f[F.questionConcours] || "", concoursParNom: f[F.concoursParNom] || "",
       };
+      fiche.concours = fiche.statut === VALEURS.statuts.aQualifier && !!fiche.questionConcours;
       fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
       fiche.lecture = lectures.get(fiche.id) || null;
       fiche.dateTri = fiche.collecteLe || fiche.datePublication || 0;
       fiche.recherche = normaliserTexte([fiche.titre, fiche.extrait, fiche.resume, fiche.commentaire, fiche.libellesTags.join(" "), source ? source.nom : ""].join(" "));
       return fiche;
     });
-    return { config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
+    // colonnes du concours absentes : document installé avant le modèle 0.4.3, la liseuse n'en propose pas
+    const concoursInstalle = !!(t.fiches && t.fiches[F.questionConcours]);
+    return { concoursInstalle, config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
   }
 
   /* ---------- Droits (affichage seulement : les règles d'accès de Grist font foi) ---------- */
@@ -152,16 +157,19 @@
     const role = utilisateur ? utilisateur.role : "";
     const animateur = role === "Animateur";
     const referent = !!(utilisateur && fiche && utilisateur.axesReferent.includes(fiche.axeFile));
+    const contributeur = role === "Contributeur";
     const qualifiable = !!fiche && [VALEURS.statuts.aQualifier, VALEURS.statuts.retenu].includes(fiche.statut);
     return {
       lire: !!utilisateur,
-      signaler: !!utilisateur && (animateur || role === "Contributeur"),
-      fileAQualifier: !!utilisateur && (animateur || utilisateur.axesReferent.length > 0),
-      qualifier: qualifiable && (animateur || referent),
-      relancer: !!fiche && !!fiche.lien && (animateur || referent ||
-        (fiche.statut === VALEURS.statuts.aQualifier && !!utilisateur && fiche.signaleParEmail === utilisateur.email)),
+      signaler: !!utilisateur && (animateur || contributeur),
+      fileAQualifier: !!utilisateur && (animateur || contributeur || utilisateur.axesReferent.length > 0),
+      qualifier: qualifiable && (animateur || referent || contributeur),
+      relancer: !!fiche && !!fiche.lien && (animateur || referent || (contributeur && fiche.statut !== VALEURS.statuts.archive)),
     };
   }
+  // Fiche confiée à la personne : référent de son axe, ou animateur pour une fiche sans axe (RG-39)
+  const estConfiee = (u, f) => !!u && (f.axeFile ? u.axesReferent.includes(f.axeFile) : u.role === "Animateur");
+  const concoursPourMoi = (modele) => modele.fiches.filter((f) => f.concours && estConfiee(modele.utilisateur, f));
 
   /* ---------- Fil : onglet, filtres, recherche, tri ---------- */
   function fichesAffichees(modele, etat, maintenant) {
@@ -182,8 +190,11 @@
     if (Number(etat.periode) > 0) res = res.filter((f) => f.dateTri >= now - Number(etat.periode) * 86400);
     const mots = normaliserTexte(etat.recherche).split(" ").filter(Boolean);
     if (mots.length) res = res.filter((f) => mots.every((m) => f.recherche.includes(m)));
-    const sens = etat.onglet === "qualifier" ? 1 : -1; // file : les plus anciennes d'abord
-    return res.sort((a, b) => sens * (a.dateTri - b.dateTri) || sens * (a.id - b.id));
+    const file = etat.onglet === "qualifier";
+    const sens = file ? 1 : -1; // file : les plus anciennes d'abord
+    // file : concours demandés à la personne, puis fiches de ses axes, puis les autres
+    const rang = (f) => (!file ? 0 : !estConfiee(u, f) ? 2 : f.concours ? 0 : 1);
+    return res.sort((a, b) => rang(a) - rang(b) || sens * (a.dateTri - b.dateTri) || sens * (a.id - b.id));
   }
 
   // RG-19 : le texte intégral s'affiche selon veille.texte_integral
@@ -233,6 +244,7 @@
       [F.titre]: String(saisie.titre || "").trim() || `Sans titre (${site})`, [F.lien]: saisie.lien.trim(), [F.pourquoi]: saisie.pourquoi.trim(),
       [F.usagesPressentis]: versListe(saisie.usagesPressentis || []), [F.axePressenti]: Number(saisie.axePressenti) || 0,
       [F.extrait]: String(saisie.extrait || "").trim(), [F.voie]: "Formulaire", [F.statut]: VALEURS.statuts.aQualifier,
+      ...(String(saisie.question || "").trim() ? { [F.questionConcours]: saisie.question.trim() } : {}),
     }];
   }
   function champsQualification(q) {
@@ -246,6 +258,7 @@
   const actionQualification = (ficheId, q, retenir) =>
     ["UpdateRecord", TABLES.fiches, ficheId, { ...champsQualification(q), ...(retenir ? { [F.statut]: VALEURS.statuts.retenu, [F.motifRejet]: "" } : {}) }];
   const actionRejet = (ficheId, motif) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.statut]: VALEURS.statuts.rejete, [F.motifRejet]: motif }];
+  const actionConcours = (ficheId, question) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.questionConcours]: question.trim() }];
   const actionRelance = (ficheId) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.aTraiter]: true }];
   // lecture de l'agent : création à la première action, mise à jour ensuite ; Agent, Agent_email et Lu_le se remplissent seuls
   function actionLecture(fiche, champs) {
@@ -259,7 +272,7 @@
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, preparer, droits,
     fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, actionQualification,
-    actionRejet, actionLecture, actionSujets, actionRelance,
+    actionRejet, actionLecture, actionSujets, actionRelance, actionConcours, concoursPourMoi,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -1,5 +1,15 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.5, administration 0.1.0-alpha.4 et modèle 0.4.3 (22/12/2026)
+
+- Nouveau circuit : tout contributeur qualifie, retient, rejette et corrige toutes les fiches qu'il voit, sauf archivées,
+  y compris celles collectées par n8n. La règle « son signalement tant qu'il est à qualifier » (RG-13) est remplacée.
+- Demande de concours : une question au référent, à l'ajout d'une lecture ou depuis la qualification. La fiche reste
+  « À qualifier », marquée « Concours demandé », et passe en tête de la file du référent de l'axe (de l'animateur sans axe).
+- Modèle 0.4.3 : Fiches_veille.Question_concours, Concours_par, Concours_par_nom. Sur un document déjà installé : appliquer
+  le plan de l'onglet Installation, puis réappliquer les règles d'accès. Avant cela, la liseuse ne propose pas de concours.
+- Reste à faire : prévenir le référent par mail (n8n).
+
 ## Liseuse 0.1.0-alpha.4 et administration 0.1.0-alpha.3 (22/12/2026)
 
 - Qualification (RG-05) : les rubriques exigées pour « Retenir » se règlent dans Config, clé

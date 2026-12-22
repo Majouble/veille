@@ -10,7 +10,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.3 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.4 (22/12/2026)";
   const { esc, $ } = window.Outils;
   const S = window.VeilleSchema;
   const P = window.VeillePlan;

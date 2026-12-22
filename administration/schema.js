@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.4 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.5 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.4";
+  const VERSION_MODELE = "0.4.5";
 
   const TABLES = [
     { id: "Agents", colonnes: [
@@ -144,7 +144,6 @@
       {"id": "Nb_lectures", "type": "Int", "formule": "len(Lectures.lookupRecords(Fiche=$id))"},
       {"id": "Nb_favoris", "type": "Int", "formule": "len(Lectures.lookupRecords(Fiche=$id, Favori=True))"},
       {"id": "Nb_propositions", "type": "Int", "formule": "len(Lectures.lookupRecords(Fiche=$id, Propose_newsletter=True))"},
-      {"id": "Remarques", "type": "Text", "formule": "\"\\n\".join(l.Remarque for l in Lectures.lookupRecords(Fiche=$id) if l.Remarque)"},
       {"id": "Confirmation_demandee", "type": "Bool"},
       {"id": "Question_confirmation", "type": "Text"},
       {"id": "Confirmation_par", "type": "Ref:Agents", "initiale": "Agents.lookupOne(Email=user.Email) if $Confirmation_demandee else None", "declencheur": "Confirmation_demandee"},
@@ -176,7 +175,6 @@
       {"id": "Favori", "type": "Bool"},
       {"id": "Note", "type": "Text"},
       {"id": "Propose_newsletter", "type": "Bool"},
-      {"id": "Remarque", "type": "Text"},
     ] },
     { id: "Utilisateurs", colonnes: [
       {"id": "Email", "type": "Text"},

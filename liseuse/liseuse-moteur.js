@@ -12,7 +12,7 @@
 (function (racine) {
   "use strict";
 
-  /* ---------- Noms du modèle v0.4.4 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
+  /* ---------- Noms du modèle v0.4.5 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
   const TABLES = {
     fiches: "Fiches_veille", lectures: "Lectures", utilisateurs: "Utilisateurs", agents: "Agents", axes: "Axes",
     tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus",
@@ -26,10 +26,10 @@
       doublonDe: "Doublon_de", procheDe: "Proche_de", resume: "Resume", axe: "Axe", nature: "Nature", tags: "Tags",
       publics: "Publics", interet: "Interet", usages: "Usages", statut: "Statut", motifRejet: "Motif_rejet",
       commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
-      remarques: "Remarques", aTraiter: "A_traiter",
+      aTraiter: "A_traiter",
       confirmationDemandee: "Confirmation_demandee", questionConfirmation: "Question_confirmation", confirmationParNom: "Confirmation_par_nom",
     },
-    lecture: { fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter", remarque: "Remarque" },
+    lecture: { fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter" },
     utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
     axe: { nom: "Nom", actif: "Actif", ordre: "Ordre" },
     tag: { libelle: "Libelle", axe: "Axe", statut: "Statut" },
@@ -122,7 +122,7 @@
       const fiche = ref(l[C.lecture.fiche]);
       if (!fiche || lectures.has(fiche)) continue;
       lectures.set(fiche, { id: l.id, lu: !!l[C.lecture.luLe], favori: !!l[C.lecture.favori], note: l[C.lecture.note] || "",
-        propose: !!l[C.lecture.propose], remarque: l[C.lecture.remarque] || "" });
+        propose: !!l[C.lecture.propose] });
     }
     const F = C.fiche;
     const fiches = lignes(t.fiches).map((f) => {
@@ -137,7 +137,7 @@
         axe: ref(f[F.axe]), nature: f[F.nature] || "", tags: tagsFiche.map((g) => g.id), libellesTags: tagsFiche.map((g) => g.libelle),
         publics: liste(f[F.publics]), interet: f[F.interet] || "", usages: liste(f[F.usages]), statut: f[F.statut] || "",
         motifRejet: f[F.motifRejet] || "", commentaire: f[F.commentaire] || "", droits: f[F.droits] || "", diffusion: f[F.diffusion] || "",
-        axeFile: ref(f[F.axeFile]) || ref(f[F.axe]) || ref(f[F.axePressenti]), remarques: f[F.remarques] || "", aTraiter: !!f[F.aTraiter],
+        axeFile: ref(f[F.axeFile]) || ref(f[F.axe]) || ref(f[F.axePressenti]), aTraiter: !!f[F.aTraiter],
         questionConfirmation: f[F.questionConfirmation] || "", confirmationParNom: f[F.confirmationParNom] || "",
       };
       fiche.confirmation = fiche.statut === VALEURS.statuts.aQualifier && !!f[F.confirmationDemandee];

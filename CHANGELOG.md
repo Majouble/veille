@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.7, administration 0.1.0-alpha.6 et modèle 0.4.5 (22/12/2026)
+
+- La « Remarque au référent » disparaît : la demande de confirmation est la seule voie vers le référent. Un lecteur ne peut
+  donc plus rien lui transmettre. Ajouter une lecture déjà connue indique sa date et son statut et propose de l'ouvrir.
+- Modèle 0.4.5 : Fiches_veille.Remarques et Lectures.Remarque sont retirées. Sur un document déjà installé, les supprimer
+  à la main, Remarques d'abord (sa formule lit l'autre colonne) ; les laisser ne gêne pas.
+
 ## Liseuse 0.1.0-alpha.6, administration 0.1.0-alpha.5 et modèle 0.4.4 (22/12/2026)
 
 - La « demande de concours » devient la « demande de confirmation », et la question au référent est facultative : case à

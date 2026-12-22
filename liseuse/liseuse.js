@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.6 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.7 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -237,7 +237,7 @@
     rendreDetail(f);
     if (!f.lecture) { // ouvrir une carte la marque « lue »
       const r = await ecrire([M.actionLecture(f, {})]);
-      if (r && r.retValues) f.lecture = { id: r.retValues[0], lu: true, favori: false, note: "", propose: false, remarque: "" };
+      if (r && r.retValues) f.lecture = { id: r.retValues[0], lu: true, favori: false, note: "", propose: false };
       if (carte) carte.classList.remove("non-lue");
     }
   }
@@ -273,11 +273,7 @@
       <section><h3>Texte</h3><div class="texte" id="texte-integral"><p class="meta">Lecture du texte…</p></div></section>
       <section><h3>Ma note personnelle</h3>
         <textarea id="note" rows="3" aria-label="Ma note personnelle">${esc(l.note || "")}</textarea>
-        <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>
-      <section><h3>Remarque au référent</h3>
-        <p class="meta">Une erreur de qualification, un doublon, une précision : le référent la lit sans votre nom.</p>
-        <textarea id="remarque" rows="2" aria-label="Remarque au référent">${esc(l.remarque || "")}</textarea>
-        <div class="actions"><button type="button" data-geste="remarque">Envoyer la remarque</button></div></section>`;
+        <div class="actions"><button type="button" data-geste="note">Enregistrer ma note</button></div></section>`;
     zone.scrollTop = 0;
     afficherTexte(f);
   }
@@ -325,7 +321,6 @@
       ${f.doublonDe ? `<p class="alerte">Doublon de ${lienFiche(f.doublonDe, "cette fiche")} : à rejeter avec le motif « Doublon ».</p>` : ""}
       ${f.procheDe ? `<p class="alerte">Titre très proche de ${lienFiche(f.procheDe, "cette fiche")} : comparez avant de retenir.</p>` : ""}
       ${f.confirmation ? `<p class="alerte" id="confirmation-demandee"><strong>Confirmation demandée${f.confirmationParNom ? " par " + esc(f.confirmationParNom) : ""}</strong>${f.questionConfirmation ? " : " + esc(f.questionConfirmation) : ""}</p>` : ""}
-      ${f.remarques ? `<p class="alerte">Remarques des lecteurs : ${esc(f.remarques)}</p>` : ""}
       <div class="grille">
         ${champ("axe", "Axe", selection("axe", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), axe))}
         ${champ("nature", "Nature", selection("nature", m.config.natures.map((n) => [n, n]), f.nature))}
@@ -391,7 +386,6 @@
       case "favori": return ecrire([M.actionLecture(f, { favori: !(f.lecture && f.lecture.favori) })], f.lecture && f.lecture.favori ? "Retirée des favoris." : "Ajoutée aux favoris.");
       case "proposer": return ecrire([M.actionLecture(f, { propose: !(f.lecture && f.lecture.propose) })], f.lecture && f.lecture.propose ? "Proposition retirée." : "Proposée à l'animateur pour la newsletter.");
       case "note": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { note: $("note").value.trim() })], "Note enregistrée : vous seul la voyez.");
-      case "remarque": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { remarque: $("remarque").value.trim() })], "Remarque transmise au référent, sans votre nom.");
       case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Demande envoyée : le texte sera récupéré à nouveau dans quelques minutes.");
       case "retenir": return retenir(f);
       case "rejeter": return rejeter(f);
@@ -454,7 +448,7 @@
         console.warn("Vérification dans Liens_vus impossible, n8n repérera un éventuel doublon", erreur);
       }
     }
-    if (connu) return montrerDejaConnu(connu, saisie);
+    if (connu) return montrerDejaConnu(connu);
     const r = await ecrire([M.actionSignalement(saisie)], M.demandeConfirmation(saisie)
       ? "Fiche ajoutée et confirmation demandée : elle passe en tête de la file du référent." : "Fiche ajoutée : vous pouvez la qualifier tout de suite.");
     if (r) {
@@ -462,18 +456,15 @@
       if (r.retValues && r.retValues[0]) etatLiseuse.ouverte = r.retValues[0];
     } else $("s-envoyer").disabled = false;
   }
-  function montrerDejaConnu(connu, saisie) {
+  function montrerDejaConnu(connu) {
     const m = etatLiseuse.modele;
     const statut = { [S.rejete]: "rejetée", [S.retenu]: "retenue", [S.aQualifier]: "à qualifier", [S.archive]: "archivée" }[connu.statut] || connu.statut || "inconnu";
     const quand = connu.date ? dates.date(connu.date, { day: "numeric", month: "long", year: "numeric" }) : "";
     $("s-resultat").innerHTML = `<p class="alerte"><strong>Déjà dans la veille</strong> : fiche ${esc(quand ? "du " + quand : "")}, statut ${esc(statut)}. Rien n'a été créé.</p>
       <div class="actions">
-        <button type="button" data-geste="remarque-signalement">Ajouter mon « pourquoi » comme remarque au référent</button>
         ${m.parFiche.get(connu.fiche) && connu.statut !== S.rejete ? `<button type="button" class="secondaire" data-ouvrir="${connu.fiche}">Ouvrir la fiche</button>` : ""}
       </div>`;
     $("s-envoyer").hidden = true;
-    $("s-resultat").dataset.fiche = connu.fiche;
-    $("s-resultat").dataset.pourquoi = saisie.pourquoi.trim();
   }
 
   /* ---------- Mes sujets ---------- */
@@ -562,13 +553,6 @@
       const g = e.target.closest("[data-geste]");
       if (!g) return;
       if (g.dataset.geste === "annuler") return $("dialogue-signaler").close();
-      if (g.dataset.geste === "remarque-signalement") {
-        const res = $("s-resultat");
-        const id = Number(res.dataset.fiche);
-        const f = etatLiseuse.modele.parFiche.get(id) || { id, lecture: null };
-        const r = await ecrire([M.actionLecture(f, { remarque: res.dataset.pourquoi })], "Votre « pourquoi » est transmis au référent.");
-        if (r) $("dialogue-signaler").close();
-      }
     });
     $("formulaire-sujets").addEventListener("submit", enregistrerSujets);
     $("formulaire-sujets").addEventListener("click", (e) => { if (e.target.closest('[data-geste="annuler"]')) $("dialogue-sujets").close(); });

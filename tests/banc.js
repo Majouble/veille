@@ -15,11 +15,25 @@ function beaucoup() {
   for (let i = 0; i < 40; i++) { for (const k of Object.keys(f)) f[k].push(f[k][0]); f.id[f.id.length - 1] = 100 + i; f.Titre[f.Titre.length - 1] = 'Fiche ' + i; }
   return t;
 }
+// ?proprietaire : toute l'équipe est visible, une autre personne en tête ; ?sanslecture : et aucune lecture encore
+function proprietaire(sansLecture) {
+  const t = JSON.parse(JSON.stringify(tables)); const u = t.Utilisateurs;
+  const autre = { id: 1, Email: 'paul.durand@exemple.gouv.fr', Agent: 1, Axes_suivis: ['L', 3], Axes_referent: ['L', 1, 3], Role_veille: 'Référent', Bureau: 'BPGC' };
+  for (const k of Object.keys(u)) u[k].unshift(autre[k] ?? null);
+  t.Lectures.Agent_email = t.Lectures.id.map(() => 'claire.martin@exemple.gouv.fr');
+  if (sansLecture) for (const k of Object.keys(t.Lectures)) t.Lectures[k] = [];
+  return t;
+}
+function tablesPour(url) {
+  if (url.includes('beaucoup')) return beaucoup();
+  if (url.includes('proprietaire')) return proprietaire(url.includes('sanslecture'));
+  return tables;
+}
 function servir() {
   return new Promise((ok) => {
     const s = http.createServer((req, res) => {
       const u = decodeURIComponent(req.url.split('?')[0]);
-      if (u === '/liseuse/' || u === '/liseuse/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pageAvec(req.url.includes('beaucoup') ? beaucoup() : tables)); }
+      if (u === '/liseuse/' || u === '/liseuse/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pageAvec(tablesPour(req.url))); }
       const f = path.join(racine, u);
       if (!f.startsWith(racine) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript; charset=utf-8' : f.endsWith('.css') ? 'text/css' : 'text/plain' });

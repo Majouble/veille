@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.9 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.10 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -29,6 +29,7 @@
     saisie: false, // une saisie est en cours dans la fiche ouverte : ne pas la redessiner
     jeton: null, // { token, baseUrl, le }
     minuteur: null,
+    email: null, // promesse de l'adresse de la personne connectée, quand il a fallu la demander à Grist
   };
 
   /* ---------- Messages ---------- */
@@ -72,6 +73,24 @@
     }
   }
 
+  /* ---------- Personne connectée ---------- */
+  // Aucune lecture encore et plusieurs personnes visibles : Grist inscrit lui-même l'adresse sur une ligne de Lectures vide,
+  // relue puis supprimée aussitôt. Rend "" si l'écriture est refusée (compte hors de l'équipe).
+  async function demanderEmail() {
+    try {
+      const { retValues } = await Donnees.ecrire([["AddRecord", M.TABLES.lectures, null, {}]]);
+      try {
+        const ligne = M.lignes(await Donnees.lire(M.TABLES.lectures)).find((l) => l.id === retValues[0]);
+        return (ligne && ligne[M.COLONNES.lecture.agentEmail]) || "";
+      } finally {
+        await Donnees.ecrire([["RemoveRecord", M.TABLES.lectures, retValues[0]]]);
+      }
+    } catch (erreur) {
+      console.warn("Personne connectée non reconnue", erreur);
+      return "";
+    }
+  }
+
   /* ---------- Chargement ---------- */
   async function charger() {
     const T = M.TABLES;
@@ -79,7 +98,9 @@
       [T.fiches, T.lectures, T.utilisateurs, T.axes, T.tags, T.sources, T.config].map((t) => Donnees.lireSiPresente(t)),
     );
     if (!fiches) return afficherAbsence("La table Fiches_veille est illisible : le document n'est pas installé, ou vous n'y avez pas accès.");
-    etatLiseuse.modele = M.preparer({ fiches, lectures, utilisateurs, axes, tags, sources, config });
+    let email = M.emailConnecte(utilisateurs, lectures);
+    if (!email && M.lignes(utilisateurs).length > 1) email = await (etatLiseuse.email = etatLiseuse.email || demanderEmail());
+    etatLiseuse.modele = M.preparer({ fiches, lectures, utilisateurs, axes, tags, sources, config, email });
     const u = etatLiseuse.modele.utilisateur;
     if (!u) return afficherAbsence("Votre compte n'est pas inscrit dans l'équipe de veille. Demandez à l'animateur de vous ajouter.");
     if (etatLiseuse.onglet === null) premiereOuverture();

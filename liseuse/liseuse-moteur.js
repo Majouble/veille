@@ -5,7 +5,7 @@
    connectée, filtres et recherche, contrôles avant écriture, actions Grist à envoyer. Testé seul (tests/moteur.test.js).
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
-     lireConfig, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires,
+     lireConfig, emailConnecte, preparer, droits, fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires,
      actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi.
    Utilise : rien (fonctions pures).
    ===================================================================== */
@@ -29,7 +29,7 @@
       aTraiter: "A_traiter",
       confirmationDemandee: "Confirmation_demandee", questionConfirmation: "Question_confirmation", confirmationParNom: "Confirmation_par_nom",
     },
-    lecture: { fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter" },
+    lecture: { agentEmail: "Agent_email", fiche: "Fiche", luLe: "Lu_le", favori: "Favori", note: "Note", propose: "Propose_newsletter" },
     utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
     axe: { nom: "Nom", actif: "Actif", ordre: "Ordre" },
     tag: { libelle: "Libelle", axe: "Axe", statut: "Statut" },
@@ -98,6 +98,18 @@
     return res;
   }
 
+  /* ---------- Personne connectée ----------
+     Un propriétaire ou l'animateur voit toutes les lignes d'Utilisateurs : la première n'est pas forcément la sienne.
+     Les lectures, elles, sont toujours les siennes (RG-17) : leur adresse dit qui est connecté. */
+  const memeEmail = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  // adresse de la personne connectée, ou "" si les tables lues ne permettent pas de trancher
+  function emailConnecte(utilisateurs, lectures) {
+    const lignesUtilisateurs = lignes(utilisateurs);
+    if (lignesUtilisateurs.length === 1) return lignesUtilisateurs[0][COLONNES.utilisateur.email] || "";
+    const emails = new Set(lignes(lectures).map((l) => String(l[COLONNES.lecture.agentEmail] || "").trim().toLowerCase()).filter(Boolean));
+    return emails.size === 1 ? [...emails][0] : "";
+  }
+
   /* ---------- Modèle : fiches, référentiels, lectures et personne connectée ---------- */
   function preparer(t) {
     const C = COLONNES;
@@ -112,7 +124,8 @@
       id: s.id, nom: s[C.source.nom] || "", typeSource: s[C.source.typeSource] || "", licence: s[C.source.licence] || "",
       couvertCfc: !!s[C.source.couvertCfc], payante: !!s[C.source.payante],
     }]));
-    const u = lignes(t.utilisateurs)[0] || null;
+    const email = t.email || emailConnecte(t.utilisateurs, t.lectures);
+    const u = (email && lignes(t.utilisateurs).find((l) => memeEmail(l[C.utilisateur.email], email))) || null;
     const utilisateur = u ? {
       email: u[C.utilisateur.email] || "", agent: ref(u[C.utilisateur.agent]), role: u[C.utilisateur.role] || "",
       bureau: u[C.utilisateur.bureau] || "", axesSuivis: liste(u[C.utilisateur.axesSuivis]), axesReferent: liste(u[C.utilisateur.axesReferent]),
@@ -277,7 +290,7 @@
   const actionSujets = (agentId, axes) => ["UpdateRecord", TABLES.agents, agentId, { Axes_suivis: versListe(axes.map(Number)) }];
 
   const api = {
-    COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, preparer, droits,
+    COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
     fichesAffichees, texteAffichable, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, attendConfirmation,
   };

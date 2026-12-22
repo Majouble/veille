@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.10 (22/12/2026)
+
+- Correction : un propriétaire ou l'animateur, qui voit toutes les lignes d'Utilisateurs, était pris pour la première personne
+  de la table (axes, rôle, « À confirmer par vous », et « Mes sujets » enregistrés sur la ligne de cette autre personne).
+- La liseuse reconnaît désormais la personne à l'adresse portée par ses propres lectures. Si elle n'en a encore aucune, une
+  ligne vide de Lectures est créée, relue puis supprimée ; sans adresse reconnue, la liseuse le dit au lieu de choisir.
+
 ## Liseuse 0.1.0-alpha.9 (22/12/2026)
 
 - Confirmation demandée : l'écran du référent se distingue de celui des autres. Le référent de l'axe (l'animateur pour une

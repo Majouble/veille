@@ -145,6 +145,17 @@ const { servir } = require('./banc.js');
   await petite.waitForTimeout(400);
   const apres = await petite.$$eval('.carte', (c) => c.length);
   verif(avant < 44 && apres > avant && avant % 3 === 0, `défilement continu : ${avant} puis ${apres} cartes sur 44`);
+  // propriétaire du document : il voit toute l'équipe, la liseuse doit retrouver sa ligne
+  for (const cas of ['?proprietaire', '?proprietaire&sanslecture']) {
+    const q = await navigateur.newPage({ viewport: { width: 1280, height: 820 } });
+    await q.goto(adresse + cas); await q.waitForSelector('.carte');
+    await q.waitForTimeout(500);
+    verif((await q.textContent('.onglets')).includes('dont 1 à confirmer'), cas + ' : ses confirmations, pas celles de la première personne');
+    const gestes = await q.evaluate(() => window.ACTIONS_ENVOYEES.map((a) => a[0]));
+    verif(JSON.stringify(gestes) === JSON.stringify(cas.includes('sanslecture') ? ['AddRecord', 'RemoveRecord'] : []), cas + ' : écritures ' + gestes);
+    verif(await q.evaluate(() => window.TABLES_TEST.Lectures.id.length) === (cas.includes('sanslecture') ? 0 : 1), cas + ' : aucune ligne laissée');
+    await q.close();
+  }
   // téléphone
   const t = await nouvellePage(390);
   await t.click('.carte >> text=Crues');

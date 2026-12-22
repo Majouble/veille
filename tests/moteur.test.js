@@ -47,4 +47,13 @@ eq(M.actionQualification(2, { resume: ' R ', axe: '2', nature: 'Opérationnel', 
 eq(M.actionLecture(m.parFiche.get(1), { favori: false }), ['UpdateRecord', 'Lectures', 1, { Favori: false }], 'lecture existante');
 eq(M.actionLecture(f2, {}), ['AddRecord', 'Lectures', null, { Fiche: 2 }], 'première lecture');
 eq(M.normaliserLien('https://www.Ex.fr/a/?utm_source=x#h', m.config.dedoublonnage.parametres_suivi), 'https://ex.fr/a', 'normalisation');
+// propriétaire : toutes les lignes d'Utilisateurs sont visibles, la sienne n'est pas la première
+const equipe = { id: [1, 7], Email: ['paul.durand@ex.fr', 'Claire.Martin@ex.fr'], Agent: [1, 7], Axes_referent: [['L', 2], null] };
+const mesLectures = { id: [4], Fiche: [1], Agent_email: ['claire.martin@ex.fr'] };
+eq(M.emailConnecte(equipe, mesLectures), 'claire.martin@ex.fr', 'adresse prise dans ses lectures');
+const moi = M.preparer({ ...t, utilisateurs: equipe, lectures: mesLectures });
+eq([moi.utilisateur.agent, moi.utilisateur.axesReferent, M.attendConfirmation(moi.utilisateur, moi.parFiche.get(2))], [7, [], true], 'propriétaire : sa ligne, pas la première');
+eq(M.emailConnecte(equipe, { id: [] }), '', 'aucune lecture : adresse inconnue');
+eq(M.preparer({ ...t, utilisateurs: equipe, lectures: { id: [] } }).utilisateur, null, 'adresse inconnue : personne au hasard');
+eq(M.preparer({ ...t, utilisateurs: equipe, lectures: { id: [] }, email: 'paul.durand@ex.fr' }).utilisateur.agent, 1, 'adresse donnée par Grist');
 console.log(ok, 'réussis,', ko, 'échecs');

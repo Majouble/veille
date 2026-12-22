@@ -50,7 +50,7 @@
     if (c.couleurs) o.choiceOptions = Object.fromEntries(Object.entries(c.couleurs).map(([v, coul]) => [v, { fillColor: coul }]));
     return o;
   };
-  // Description d'une colonne pour AddColumn ; une formule d'initialisation se pose avec isFormula: false
+  // Description d'une colonne pour AddVisibleColumn ; une formule d'initialisation se pose avec isFormula: false
   function description(c, config) {
     const d = { type: c.type, isFormula: !!c.formule, formula: c.formule || c.initiale || "" };
     if (c.choix) d.widgetOptions = json(optionsChoix(c, choixVoulus(c, config)));
@@ -159,12 +159,13 @@
     const reste = manque.filter((m) => !faites.has(`${m.table}.${m.c.id}`)).sort((a, b) => rang(a) - rang(b));
     const options = manque.filter((m) => faites.has(`${m.table}.${m.c.id}`) && m.c.choix)
       .map(({ table, c }) => ["ModifyColumn", table, c.id, { widgetOptions: description(c, config).widgetOptions }]);
-    const actions = reste.map(({ table, c }) => ["AddColumn", table, c.id, description(c, config)]).concat(options);
+    // AddVisibleColumn et non AddColumn : Grist n'affiche une colonne ajoutée par AddColumn que dans les données brutes
+    const actions = reste.map(({ table, c }) => ["AddVisibleColumn", table, c.id, description(c, config)]).concat(options);
     if (actions.length) await Donnees.ecrire(actions);
   }
 
   async function poserDeclencheurs(Donnees, declencheurs) {
-    // Grist refuse recalcDeps dans AddColumn et ModifyColumn : on le pose sur la métadonnée de la colonne
+    // Grist refuse recalcDeps à la création d'une colonne et dans ModifyColumn : on le pose sur la métadonnée de la colonne
     const meta = await lireMeta(Donnees);
     const actions = [];
     for (const { table, c } of declencheurs) {

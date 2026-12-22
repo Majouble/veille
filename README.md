@@ -78,7 +78,7 @@ accès complet au document, puis suivre les onglets.
 | Équipe et contrôles | Crée les lignes Utilisateurs manquantes ; contrôles des données de démarrage (source sans axe, site en double, axe sans suppléant actif…). |
 | Réglages | Les 18 clés de Config, format vérifié avant l'enregistrement ; publics et natures mettent à jour les listes de choix. |
 
-Tests : `node tests/administration.test.js` (27 vérifications sur un faux document vide) et
+Tests : `node tests/administration.test.js` (28 vérifications sur un faux document vide) et
 `node -e "process.stdout.write(JSON.stringify(require('./administration/schema.js')))" > /tmp/schema.json && python3 tests/schema.test.py /tmp/schema.json`
 (syntaxe Python des 60 formules, conditions des règles et colonnes qu'elles citent : 524 vérifications).
 

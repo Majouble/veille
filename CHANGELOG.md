@@ -1,5 +1,11 @@
 # Journal des versions
 
+## Administration 0.1.0-alpha.2 (22/12/2026)
+
+- Toutes les colonnes s'affichent dans la page de chaque table dès l'installation. Les références, les formules et les
+  formules d'initialisation, ajoutées après la création de la table, restaient dans les « colonnes masquées » : elles
+  sont désormais créées par AddVisibleColumn. Un document déjà installé n'est pas modifié.
+
 ## W2 0.1.0-alpha.1 et modèle 0.4.2 (16/12/2026)
 
 - W2 · Découverte des sources : pour chaque source active sans mode de collecte, cochée « Redécouvrir » ou en erreur

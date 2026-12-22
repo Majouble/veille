@@ -37,6 +37,9 @@ const serveur = http.createServer((req, res) => {
   const col = (table, c) => { const ref = d._grist_Tables.id[d._grist_Tables.tableId.indexOf(table)]; const i = d._grist_Tables_column.colId.findIndex((x, j) => x === c && d._grist_Tables_column.parentId[j] === ref); return i < 0 ? null : Object.fromEntries(Object.keys(d._grist_Tables_column).map((k) => [k, d._grist_Tables_column[k][i]])); };
   const nbAttendu = S.TABLES.reduce((n, t) => n + t.colonnes.length, 0);
   verif(S.TABLES.every((t) => t.colonnes.every((c) => col(t.id, c.id))), `${nbAttendu} colonnes créées`);
+  const affichees = new Set(d._grist_Views_section_field.colRef);
+  const masquees = S.TABLES.flatMap((t) => t.colonnes.filter((c) => !affichees.has(col(t.id, c.id).id)).map((c) => `${t.id}.${c.id}`));
+  verif(!masquees.length, 'colonnes toutes affichées, masquées : ' + masquees.join(', '));
   verif(col('Fiches_veille', 'Lien_normalise').isFormula && col('Fiches_veille', 'Signale_par').formula.includes('user.Email') && !col('Fiches_veille', 'Signale_par').isFormula, 'formules et formules d\'initialisation');
   const qp = col('Fiches_veille', 'Qualifie_par'); const st = col('Fiches_veille', 'Statut');
   verif(JSON.stringify(qp.recalcDeps) === JSON.stringify(['L', st.id]), 'déclencheur Qualifie_par sur Statut');
@@ -49,7 +52,7 @@ const serveur = http.createServer((req, res) => {
   await p.click('[data-geste="page-liseuse"]');
   await p.waitForSelector('text=Page « Liseuse » créée.');
   d = await doc();
-  verif(JSON.parse(JSON.parse(d._grist_Views_section.options[0]).customView).url.endsWith('/liseuse/'), 'page liseuse : adresse');
+  verif(JSON.parse(JSON.parse(d._grist_Views_section.options[d._grist_Views_section.parentKey.indexOf('custom')]).customView).url.endsWith('/liseuse/'), 'page liseuse : adresse');
   verif(await p.isVisible('.etapes li:first-child .pastille.ok'), 'page liseuse en place');
   // accès
   await p.click('[data-onglet="acces"]');

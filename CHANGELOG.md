@@ -1,11 +1,14 @@
 # Journal des versions
 
-## Workflows n8n W1 et W1b (22/12/2026, soir)
+## Workflows n8n W1, W1a et W1b (22/12/2026, soir)
 
 - Correction, W1 : le résumé des flux qui le rangent dans `dc:description` (les quatre flux de Vie publique) était perdu. Il est lu,
   et reporté au relevé suivant sur les fiches à qualifier déjà créées sans extrait, tant que l'article est dans le flux.
 - W1b : reprend une fiche traitée sur son titre seul quand un extrait arrive. Un extrait suffit à partir de 120 caractères (200 avant).
-- W1 et W1b sont à réimporter. Les pages de Vie publique restent illisibles pour n8n : le site exige un navigateur.
+- W1a : quand la page ne fait que présenter un document (cas de la Cour des comptes), son PDF est lu à sa place : la synthèse de
+  préférence au rapport entier, sur le même site, dans le respect de robots.txt ; ni réponses, ni communiqués, ni annexes.
+- W1b : pas de synthèse quand l'extrait ne dit rien du sujet du titre (présentation générale d'une collection).
+- Les trois workflows sont à réimporter. Les pages de Vie publique restent illisibles pour n8n : le site exige un navigateur.
 
 ## Liseuse 0.1.0-alpha.15 (22/12/2026)
 

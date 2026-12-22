@@ -23,6 +23,7 @@ Règles :
 - Écris en français, dans un style factuel et sobre, même si le document est dans une autre langue.
 - Appuie-toi uniquement sur le document fourni. N'ajoute aucun fait, chiffre, date ou nom qui n'y figure pas. Dans le doute, n'écris rien.
 - Synthèse : trois à cinq phrases. Donne d'abord le fait ou la conclusion principale, puis les éléments utiles, enfin, si le document le permet, ce que cela change pour les établissements ou les services.
+- Si le document ne dit rien du sujet annoncé par le titre (présentation générale d'une collection, menu, mentions du site), mets null pour la synthèse.
 - Ne commence pas par « Ce document » ni « L'article ».
 - Axe : choisis le numéro d'un seul axe de la liste, ou null si aucun ne convient vraiment.
 - Tags : zéro à cinq numéros de la liste, seulement s'ils correspondent au sujet principal.

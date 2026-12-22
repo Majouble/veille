@@ -116,6 +116,18 @@ eq(run(W1A, 'Type de document', [{ json: { error: { message: 'timeout' } } }])[0
 const html = `<html><head><title>Vrai titre</title><link rel="canonical" href="https://www.a.fr/actu/canon"><meta property="article:published_time" content="2026-12-15T10:00:00Z"></head><body><article><p>${'Mot '.repeat(200)}</p></article></body></html>`;
 const ex = run(W1A, 'Extraire', [{ json: { html } }]);
 eq([ex[0].json.origine, ex[0].json.titre, ex[0].json.canonique, !!ex[0].json.lu_le], ['Page', 'Vrai titre', 'https://a.fr/actu/canon', true], 'extraction page');
+// page qui ne fait que présenter un rapport : son PDF est lu, la synthèse de préférence, jamais la réponse ni le pied de page
+sorties['Lire robots.txt'] = [{ json: { body: 'User-agent: *\nDisallow: /prive/' } }];
+const presente = (liens) => `<html><head><title>Rapport sur les outre-mer</title></head><body><main><p>Publié le 22 décembre</p>${liens.map(([h, n]) => `<a href="${h}" data-document="${n}">Lire le document</a>`).join('')}</main><footer><a href="/charte.pdf">Charte</a></footer></body></html>`;
+const pdfDe = (liens) => run(W1A, 'Chercher le PDF joint', [{ json: { html: presente(liens) } }])[0].json.pdf;
+eq(pdfDe([['/f/reponses.pdf', 'Réponses des administrations'], ['/f/rapport.pdf', 'Rapport et sa réponse'], ['/f/s%C3%A9.pdf', 'Synthèse']]), 'https://a.fr/f/s%C3%A9.pdf', 'PDF joint : la synthèse d\'abord');
+eq(pdfDe([['/f/reponses.pdf', 'Réponses des administrations'], ['/f/rapport.pdf', 'Rapport et sa réponse']]), 'https://a.fr/f/rapport.pdf', 'PDF joint : le rapport, pas la réponse');
+eq([pdfDe([['https://autre.fr/x.pdf', 'Rapport'], ['/prive/x.pdf', 'Rapport'], ['/f/c.pdf', 'Communiqué de presse']]), run(W1A, 'Chercher le PDF joint', [{ json: { html } }])[0].json.pdf], ['', ''], 'PDF joint : ni autre site, ni interdit par robots.txt, ni communiqué ; ni quand la page a son texte');
+pdfDe([['/f/rapport.pdf', 'Rapport']]);
+const exj = run(W1A, 'Extraire', run(W1A, 'Rapprocher le PDF', [{ json: { text: 'Outre-mer. '.repeat(100) } }]));
+eq([exj[0].json.origine, exj[0].json.pdf, exj[0].json.titre, exj[0].json.texte.startsWith('Outre-mer.')], ['Page', true, 'Rapport sur les outre-mer', true], 'texte du PDF joint, titre de la page');
+eq(run(W1A, 'Extraire', run(W1A, 'Rapprocher le PDF', [{ json: { error: { message: 'timeout' } } }]))[0].json.origine, 'Flux', 'PDF joint illisible : repli sur l\'extrait');
+sorties['Extraire'] = ex;
 sorties['Chercher le texte déjà rangé'] = [{ json: { records: [] } }];
 const cf = run(W1A, 'Compléter la fiche', [{ json: { records: [] } }]);
 eq(cf[0].json.actions.map((a) => a[0] + ' ' + a[1]), ['UpdateRecord Fiches_veille', 'AddRecord Liens_vus', 'AddRecord Textes'], 'compléter : actions');

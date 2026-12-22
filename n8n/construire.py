@@ -89,24 +89,35 @@ a.n("Page web ?", 'n8n-nodes-base.if', IFV, si("={{ $json.type === 'html' }}", '
 a.n("Lire le PDF", 'n8n-nodes-base.extractFromFile', 1, {'operation': 'pdf', 'binaryPropertyName': 'data',
     'options': {'maxPages': "={{ $('Une fiche à la fois').item.json.config.extraction.pages_pdf }}"}}, [2420, 200], **TOL)
 a.n("Lire la page", 'n8n-nodes-base.extractFromFile', 1, {'operation': 'text', 'binaryPropertyName': 'data', 'destinationKey': 'html', 'options': {}}, [2420, 380], **TOL)
-a.n("Extraire", 'n8n-nodes-base.code', CODEV, code('w1a/extraire.js', ['outils', 'lecture', 'extraction'], True), [2640, 500])
+# Page qui ne fait que présenter un document : on lit son PDF
+a.n("Chercher le PDF joint", 'n8n-nodes-base.code', CODEV, code('w1a/pdf_joint.js', ['outils', 'lecture', 'extraction', 'matiere'], True), [2640, 380])
+a.n("PDF joint ?", 'n8n-nodes-base.if', IFV, si('={{ $json.pdf }}', 'nonvide'), [2860, 380])
+a.n("Pause avant le PDF", 'n8n-nodes-base.wait', 1.1, {'amount': "={{ $('Robots').item.json.pause }}", 'unit': 'seconds'}, [3080, 280], webhookId=str(uuid.uuid4()))
+a.n("Télécharger le PDF joint", 'n8n-nodes-base.httpRequest', HTTPV,
+    site("={{ $('Chercher le PDF joint').item.json.pdf }}", "={{ $('Une fiche à la fois').item.json.reglages.agent_http }}", fichier=True, delai=30000), [3300, 280], **TOL)
+a.n("Lire le PDF joint", 'n8n-nodes-base.extractFromFile', 1, {'operation': 'pdf', 'binaryPropertyName': 'data',
+    'options': {'maxPages': "={{ $('Une fiche à la fois').item.json.config.extraction.pages_pdf }}"}}, [3520, 280], **TOL)
+a.n("Rapprocher le PDF", 'n8n-nodes-base.code', CODEV, code('w1a/rapprocher_pdf.js', [], True), [3740, 280])
+a.n("Extraire", 'n8n-nodes-base.code', CODEV, code('w1a/extraire.js', ['outils', 'lecture', 'extraction'], True), [3960, 500])
 # Pas d'écriture « ajouter ou modifier » (PUT /records) : Grist la refuse au compte de service, dont l'accès dépend des lignes.
 # On cherche donc le texte déjà rangé ; « Compléter la fiche » l'ajoute ou le modifie avec le reste, en une seule écriture.
 p, x = grist('GET', '/tables/Textes/records', RA, requete=[('filter', "={{ JSON.stringify({ Fiche: [$('Une fiche à la fois').item.json.fiche.fiche_id] }) }}")], retry=True)
-a.n("Chercher le texte déjà rangé", 'n8n-nodes-base.httpRequest', HTTPV, p, [2970, 500], **x)
+a.n("Chercher le texte déjà rangé", 'n8n-nodes-base.httpRequest', HTTPV, p, [4290, 500], **x)
 p, x = grist('GET', '/tables/Liens_vus/records', RA, requete=[('filter', "={{ $('Extraire').item.json.filtre_canonique }}")], retry=True)
-a.n("Chercher le lien canonique", 'n8n-nodes-base.httpRequest', HTTPV, p, [3300, 500], **x)
-a.n("Compléter la fiche", 'n8n-nodes-base.code', CODEV, code('w1a/completer_fiche.js', ['outils'], True), [3520, 500])
+a.n("Chercher le lien canonique", 'n8n-nodes-base.httpRequest', HTTPV, p, [4620, 500], **x)
+a.n("Compléter la fiche", 'n8n-nodes-base.code', CODEV, code('w1a/completer_fiche.js', ['outils'], True), [4840, 500])
 p, x = grist('POST', '/apply', RA, corps='={{ JSON.stringify($json.actions) }}')
-a.n("Mettre à jour la fiche", 'n8n-nodes-base.httpRequest', HTTPV, p, [3740, 500], **x)
-a.n("Fiche traitée", 'n8n-nodes-base.code', CODEV, code('w1a/fiche_traitee.js', ['outils'], True), [3960, 500])
+a.n("Mettre à jour la fiche", 'n8n-nodes-base.httpRequest', HTTPV, p, [5060, 500], **x)
+a.n("Fiche traitée", 'n8n-nodes-base.code', CODEV, code('w1a/fiche_traitee.js', ['outils'], True), [5280, 500])
 for s, d, o in [("Appel depuis W1", "Fiches à lire", 0), ("Fiches à lire", "Une fiche à la fois", 0),
                 ("Une fiche à la fois", "Bilan", 0), ("Une fiche à la fois", "Lire robots.txt", 1),
                 ("Lire robots.txt", "Robots", 0), ("Robots", "Lecture autorisée ?", 0),
                 ("Lecture autorisée ?", "Pause", 0), ("Lecture autorisée ?", "Extraire", 1),
                 ("Pause", "Lire l'article", 0), ("Lire l'article", "Type de document", 0), ("Type de document", "PDF ?", 0),
                 ("PDF ?", "Lire le PDF", 0), ("PDF ?", "Page web ?", 1), ("Page web ?", "Lire la page", 0), ("Page web ?", "Extraire", 1),
-                ("Lire le PDF", "Extraire", 0), ("Lire la page", "Extraire", 0), ("Extraire", "Chercher le texte déjà rangé", 0),
+                ("Lire le PDF", "Extraire", 0), ("Lire la page", "Chercher le PDF joint", 0), ("Chercher le PDF joint", "PDF joint ?", 0),
+                ("PDF joint ?", "Pause avant le PDF", 0), ("PDF joint ?", "Extraire", 1), ("Pause avant le PDF", "Télécharger le PDF joint", 0),
+                ("Télécharger le PDF joint", "Lire le PDF joint", 0), ("Lire le PDF joint", "Rapprocher le PDF", 0), ("Rapprocher le PDF", "Extraire", 0), ("Extraire", "Chercher le texte déjà rangé", 0),
                 ("Chercher le texte déjà rangé", "Chercher le lien canonique", 0), ("Chercher le lien canonique", "Compléter la fiche", 0),
                 ("Compléter la fiche", "Mettre à jour la fiche", 0), ("Mettre à jour la fiche", "Fiche traitée", 0),
                 ("Fiche traitée", "Une fiche à la fois", 0)]:

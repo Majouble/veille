@@ -6,9 +6,13 @@ const seuil = cx.seuil_caracteres;
 const j = $input.item.json;
 let page = null;
 let raison = '';
-if (typeof j.html === 'string') page = extrairePage(j.html, f.lien, seuil);
-else if (typeof j.text === 'string' && !j.error) {
-  const texte = j.text.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+const textePdf = (t) => t.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+if (typeof j.html === 'string') {
+  page = extrairePage(j.html, f.lien, seuil);
+  const joint = textePdf(j.texte_joint || '');
+  if (joint.length >= seuil) page = { ...page, texte: joint, payant: false, pdf: true }; // la page présentait un document : c'est lui qu'on garde
+} else if (typeof j.text === 'string' && !j.error) {
+  const texte = textePdf(j.text);
   page = { titre: couper((j.info && j.info.Title) || '', 300), date: null, canonique: null, texte, payant: false, pdf: true };
 } else raison = j.raison || (j.error ? 'Lecture impossible : ' + message(j.error) : 'Lecture impossible');
 const maintenant = Math.floor(Date.now() / 1000);

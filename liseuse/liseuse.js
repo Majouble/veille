@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.7 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.8 (22/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;

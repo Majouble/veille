@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Liseuse 0.1.0-alpha.8 et administration 0.1.0-alpha.7 (22/12/2026)
+
+- Mise à jour immédiate : à l'ouverture, chaque widget lit son `version.json` sans cache et se recharge de lui-même si une
+  version plus récente est publiée. Plus besoin de Ctrl+F5 ni d'attendre les 10 minutes de cache de GitHub Pages.
+
 ## Liseuse 0.1.0-alpha.7, administration 0.1.0-alpha.6 et modèle 0.4.5 (22/12/2026)
 
 - La « Remarque au référent » disparaît : la demande de confirmation est la seule voie vers le référent. Un lecteur ne peut

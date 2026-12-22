@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.7 (22/12/2026)**, pour le modèle de données v0.4.5.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.8 (22/12/2026)**, pour le modèle de données v0.4.5.
 
 ### Contenu
 
@@ -21,6 +21,7 @@ qualifier (contributeurs, référents et animateur), choisir ses sujets. Version
 | `liseuse/liseuse.js` | L'affichage et les gestes |
 | `liseuse/liseuse.css` | La mise en forme, thème clair ou sombre |
 | `commun/outils.js`, `commun/donnees.js`, `commun/theme.js` | Fichiers communs du socle v2 de PRISME, repris tels quels (version 2.63.0-alpha.7) |
+| `commun/mise-a-jour.js`, `*/version.json` | Recharge un widget resté sur une ancienne version. À chaque version, changer ensemble `VERSION`, `version.json` et `index.html` (contrôlé par les tests) |
 | `tests/` | Tests du moteur (Node) et de la page dans un navigateur, sur un faux Grist |
 
 ### Installer
@@ -58,6 +59,7 @@ reporte là, et seulement là.
 ```
 node tests/moteur.test.js      # règles : 36 vérifications
 node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 38 vérifications (Playwright)
+node tests/mise-a-jour.test.js # versions cohérentes et rechargement automatique : 11 vérifications (Playwright)
 ```
 
 ### Reporté

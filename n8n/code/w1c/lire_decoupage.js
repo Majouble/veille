@@ -22,9 +22,12 @@ function lireSujet(s) {
   const cites = [...new Set(brut.join(' ').match(/\[lien \d+\]/g) || [])].map((m) => d.liens.find((l) => l.n === Number(m.slice(6, -1)))).filter(Boolean);
   const propose = texteDeLigne(s.titre).replace(/\s+/g, ' ');
   const mots = new Set(sansAccents(passage.join(' ')).split(/[^a-z0-9]+/));
-  const fidele = propose && sansAccents(propose).split(/[^a-z0-9]+/).filter((m) => m.length >= 4).every((m) => mots.has(m));
+  const motsDuTitre = sansAccents(propose).split(/[^a-z0-9]+/).filter((m) => m.length >= 4);
+  // un seul mot très court (« Vous », pas un sigle comme « PISA ») est un mot coupé par la mise en forme
+  const fidele = motsDuTitre.length > 0 && !(motsDuTitre.length === 1 && propose.length < 5 && propose !== propose.toUpperCase()) && motsDuTitre.every((m) => mots.has(m));
+  const abreger = (t) => (t.length <= 120 ? t : t.slice(0, 119).replace(/\s+\S*$/, '') + '…');
   const sansTitre = passage.length > 1 && compact(passage[0]) === compact(propose) ? passage.slice(1) : passage;
-  sujets.push({ ligne: numeros[0], titre: couper(fidele ? propose : passage[0].replace(/^[\s\-–•·*]+/, ''), fidele ? 300 : 120), passage: sansTitre.join('\n'),
+  sujets.push({ ligne: numeros[0], titre: abreger(fidele ? propose : passage.join(' ').replace(/^[\s\-–•·*]+/, '')), passage: sansTitre.join('\n'),
     cites: cites.map((l) => {
       const nom = l.intitule.replace(/^[\s(,;:.–-]+|[\s(),;:–-]+$/g, '');
       return { lien: l.lien, nom: !nom || /^https?:/i.test(nom) ? nomDuSite(l.lien) : couper(nom, 150) };

@@ -116,6 +116,8 @@ eq(sorties['Préparer la lettre'][0].json.liens.map((x) => x.lien), ['https://ww
     const x = decouper(mail({ html }), reponse({ sujets: [{ titre: 'Mouvement lycéen', lignes }] }), {}, { sources });
     eq([x.elements[0].titre, /Aucun sujet exploitable/.test(x.avertissement), attendu ? x.elements[0].extrait : ''], attendu ? ['Mouvement lycéen', false, 'Le décret est examiné (France Info).'] : ['Lettre n° 12', true, ''], 'lignes écrites autrement : ' + JSON.stringify(lignes));
   }
+  const breve = '<p>Vous</p><p>NousIls partage les conseils de lecture du ministère pour les vacances de Noël, dans le cadre du programme « En vacances, je lis aussi », ouvert à tous les élèves.</p>';
+  eq(decouper(mail({ html: breve }), reponse({ sujets: [{ titre: 'Vous', lignes: [[1, 2]] }] }), {}, { sources }).elements[0].titre, 'Vous NousIls partage les conseils de lecture du ministère pour les vacances de Noël, dans le cadre du programme « En…', 'titre réduit à un mot coupé : début du passage, abrégé');
   eq(decouper(mail({ html }), reponse(''), {}, { sources }).avertissement, 'Albert a renvoyé une réponse vide (stop)', 'réponse vide signalée');
   eq(decouper(mail({ html }), { json: { error: { message: '503' } } }, {}, { sources }).elements.map((e) => e.titre), ['Lettre n° 12'], 'synthèse, Albert en panne : une seule fiche');
 }

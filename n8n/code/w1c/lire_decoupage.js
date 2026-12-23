@@ -36,11 +36,15 @@ if (d.demander) {
     const choix = (r.choices || [])[0] || {};
     contenu = String((choix.message && choix.message.content) || '');
     // Les articles sont lus un à un : une réponse coupée avant la fin garde ceux qui sont complets
-    const objets = contenu.match(/\{[^{}]*\}/g) || [];
+    let entier = null;
+    try { entier = JSON.parse(contenu.slice(contenu.indexOf('{'), contenu.lastIndexOf('}') + 1)); } catch (e) { /* réponse coupée : objet par objet */ }
+    const liste = entier && Object.values(entier).find(Array.isArray);
+    const objets = liste ? liste.map((x) => JSON.stringify(x)) : contenu.match(/\{[^{}]*\}/g) || [];
     const vus = new Set();
     for (const o of objets) {
       let a;
       try { a = JSON.parse(o); } catch (e) { continue; }
+      if (!a || typeof a !== 'object') continue;
       if (source.sujets) { if (sujets.length < reglages.articles_max) lireSujet(a); continue; }
       const lien = d.liens.find((l) => l.n === Number(a.lien));
       if (!lien || vus.has(lien.n)) continue;
@@ -50,8 +54,10 @@ if (d.demander) {
       articles.push({ lien: lien.lien, titre: present(titre) ? couper(titre, 300) : lien.intitule.length >= 20 ? couper(lien.intitule, 300) : '',
         extrait: present(extrait) && compact(extrait) !== compact(titre) ? couper(extrait, 2000) : '' });
     }
-    if (!/\{/.test(contenu)) erreur = 'Découpage illisible (JSON attendu)';
+    if (!contenu.trim()) erreur = 'Albert a renvoyé une réponse vide' + (choix.finish_reason ? ' (' + choix.finish_reason + ')' : '');
+    else if (!/\{/.test(contenu)) erreur = 'Découpage illisible (JSON attendu)';
     else if (choix.finish_reason === 'length') erreur = 'Lettre trop longue : seuls ses ' + (source.sujets ? sujets.length + ' premiers sujets' : articles.length + ' premiers articles') + ' ont été relevés';
+    else if (source.sujets && !sujets.length) erreur = 'Aucun sujet exploitable dans la réponse d\'Albert : une seule fiche pour toute la synthèse';
     articles = articles.slice(0, reglages.articles_max);
   }
 }

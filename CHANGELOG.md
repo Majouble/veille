@@ -5,7 +5,8 @@
 - W1c, synthèses de presse : avec le nouveau choix « Sujets de la lettre » de Sources.Contenu_a_lire, une fiche par sujet au lieu d'une
   fiche par lien. Albert reçoit les lignes numérotées et dit lesquelles vont ensemble ; leur texte est repris mot pour mot par le code.
   Un titre dont les mots ne sont pas dans le passage est remplacé par la première phrase. Les articles cités ne sont pas ouverts : ils
-  sont listés à la fin du texte. Consigne réglable : clé `lettres_sujets` de `veille.consignes_albert`.
+  sont listés à la fin du texte. Consigne réglable : clé `lettres_sujets` de `veille.consignes_albert`. Les numéros de ligne sont compris
+  sous plusieurs écritures ; une réponse d'Albert vide ou sans sujet exploitable est notée dans Journal_collecte et Demandes_IA.
 - Liseuse : encadré « Articles cités », un lien par article.
 - W2 : ouvre la page « Flux RSS » d'un site pour y trouver ses flux, retient celui des actualités et cite les autres dans Etat_flux. Un plan
   du site qui redonne la même date à toutes ses pages est écarté. Essayé sur le vrai site du Conseil d'État, hors de n8n.

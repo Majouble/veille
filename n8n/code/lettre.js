@@ -54,14 +54,21 @@ function lireLettre(html, texte) {
   return { texte: annote.replace(/[ \t\r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim(), liens };
 }
 const sansMarques = (t) => String(t ?? '').replace(/ *\[lien \d+\]/g, '').replace(/[ \t]+/g, ' ').trim();
-// Lignes choisies par Albert, sous la forme [[3, 12], [40, 40]] ou [3, 4, 5] : numéros des lignes qui existent, dans l'ordre
+// Lignes choisies par Albert. Attendu : [[3, 12], [40, 40]] ; acceptés aussi : [3, 4, 5], "3-12, 40", ["§3-§12"], [{"debut": 3, "fin": 12}]
 function lignesChoisies(choix, nombre) {
   const retenues = new Set();
-  for (const c of Array.isArray(choix) ? choix : [choix]) {
-    const [debut, fin = debut] = (Array.isArray(c) ? c : [c]).map(Number);
-    if (!Number.isInteger(debut) || !Number.isInteger(fin)) continue;
-    for (let n = Math.max(1, debut); n <= Math.min(fin, nombre); n++) retenues.add(n);
-  }
+  const plage = (debut, fin = debut) => { for (let n = Math.max(1, debut); n <= Math.min(fin, nombre); n++) retenues.add(n); };
+  const nombres = (x) => (String(x).match(/\d+/g) || []).map(Number);
+  const lire = (x) => {
+    if (typeof x === 'number') plage(x);
+    else if (typeof x === 'string') for (const m of x.replace(/[§[\]\s]/g, '').matchAll(/(\d+)(?:(?:-|–|—|à|\.\.)(\d+))?/g)) plage(Number(m[1]), Number(m[2] || m[1]));
+    else if (Array.isArray(x)) {
+      // deux numéros seuls : une première et une dernière ligne
+      const paire = x.length === 2 && x.every((y) => ['number', 'string'].includes(typeof y) && nombres(y).length === 1) && x.flatMap(nombres);
+      if (paire) plage(...paire); else x.forEach(lire);
+    } else if (x && typeof x === 'object') lire(Object.values(x));
+  };
+  lire(choix);
   return [...retenues].sort((a, b) => a - b);
 }
 const texteDeLigne = (t) => sansMarques(t).replace(/\( +/g, '(').replace(/ +([,.)])/g, '$1');

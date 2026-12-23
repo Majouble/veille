@@ -112,6 +112,11 @@ eq(sorties['Préparer la lettre'][0].json.liens.map((x) => x.lien), ['https://ww
   const q = run('Préparer la recherche', sorties['Articles de la lettre']);
   const t = run('Trier', q.map((x) => ({ json: { records: x.json.sorte === 'source' ? [{ id: 1, fields: {} }] : [] } })))[0].json;
   eq([t.actions[1][3].Titre.length, t.actions[1][3].Lien], [3, ['', '', '']], 'synthèse : fiches écrites sans lien');
+  for (const [lignes, attendu] of [['§6-§7', 1], [['[§6] à [§7]'], 1], [[{ debut: 6, fin: 7 }], 1], [[6, 7], 1], ['aucune', 0]]) {
+    const x = decouper(mail({ html }), reponse({ sujets: [{ titre: 'Mouvement lycéen', lignes }] }), {}, { sources });
+    eq([x.elements[0].titre, /Aucun sujet exploitable/.test(x.avertissement), attendu ? x.elements[0].extrait : ''], attendu ? ['Mouvement lycéen', false, 'Le décret est examiné (France Info).'] : ['Lettre n° 12', true, ''], 'lignes écrites autrement : ' + JSON.stringify(lignes));
+  }
+  eq(decouper(mail({ html }), reponse(''), {}, { sources }).avertissement, 'Albert a renvoyé une réponse vide (stop)', 'réponse vide signalée');
   eq(decouper(mail({ html }), { json: { error: { message: '503' } } }, {}, { sources }).elements.map((e) => e.titre), ['Lettre n° 12'], 'synthèse, Albert en panne : une seule fiche');
 }
 // --- suite commune avec W1

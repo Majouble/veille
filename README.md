@@ -95,8 +95,8 @@ Tests : `node tests/administration.test.js` (28 vérifications sur un faux docum
 | `n8n/W2_Decouverte_des_sources.json` | W2 · Découverte des sources : trouve seul le mode de collecte d'une source active (flux déclaré, adresse courante de flux, plan du site, motif de lien, sinon suivi à la main) |
 | `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js`, `matiere.js` sont recopiés dans les nœuds qui en ont besoin) |
 | `n8n/construire.py` | Reconstruit les fichiers JSON à partir de `n8n/code/` |
-| `n8n/W1c_Lecture_des_lettres.json` | W1c · Lecture des lettres : lettres d'information reçues dans la boîte de veille (IMAP), source reconnue à `Adresse_expediteur`, articles relevés par Albert, vraies adresses retrouvées derrière les compteurs de clics, puis même suite que W1. Sans Albert, une fiche par lettre |
-| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (36), simulation des nœuds Code de W1 et W1a (58), de W1b (35), de W1c (21) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
+| `n8n/W1c_Lecture_des_lettres.json` | W1c · Lecture des lettres : lettres d'information reçues dans la boîte de veille (IMAP), source reconnue à `Adresse_expediteur`, articles relevés par Albert, vraies adresses retrouvées derrière les compteurs de clics, puis même suite que W1. Sans Albert, une fiche par lettre. Peut aussi lire un dossier RSS d'Outlook (nœud désactivé par défaut) |
+| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (36), simulation des nœuds Code de W1 et W1a (58), de W1b (35), de W1c (24) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
 
 Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
 renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les

@@ -7,6 +7,7 @@
 - Albert reçoit la lettre avec des liens numérotés, jamais leurs adresses. Un numéro inconnu, un titre ou un extrait absent de la lettre
   sont écartés. Les liens de désinscription, de réseaux sociaux et du réseau interne n'ont pas de numéro : ils ne sont jamais ouverts.
 - Sans Albert, ou si la lettre n'annonce aucun article, la lettre entière devient une fiche.
+- Un second nœud, désactivé par défaut, lit un dossier RSS rempli par Outlook : la source est celle dont le site porte le lien.
 - Consigne réglable sans réimport : clé `lettres` de `veille.consignes_albert`. Chaque demande est tracée dans Demandes_IA
   (type « Découpage de lettre », ajouté au modèle).
 - `trier.js` est commun à W1 et W1c ; W1 se comporte comme avant, inutile de le réimporter.

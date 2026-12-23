@@ -283,10 +283,14 @@ for s_, d_, o in [("Une fiche à la fois", "Bilan", 0), ("Une fiche à la fois",
 c = W('W1c · Lecture des lettres')
 RC = "$('Réglages').first().json.reglages"
 COMME_W1 = {'Une source à la fois': 'Une lettre à la fois', 'Lire la vitrine': 'Articles de la lettre'}
-# Version 2 du nœud : tous les mails non lus des sept derniers jours à la publication, puis chaque mail à son arrivée
-c.n("Nouveaux mails", 'n8n-nodes-base.emailReadImap', 2, {'mailbox': 'INBOX', 'postProcessAction': 'read', 'format': 'resolved', 'dataPropertyAttachmentsPrefixName': 'piece_',
-    'options': {'customEmailConfig': "={{ JSON.stringify(['UNSEEN', ['SINCE', $now.minus({ days: 7 }).toFormat('yyyy-MM-dd')]]) }}"}}, [0, 300],
-    credentials={'imap': {'id': '', 'name': 'Boîte de veille'}})
+# Version 2 du nœud : tous les mails non lus des derniers jours à la publication, puis chaque mail à son arrivée
+def boite(dossier, jours):
+    return {'mailbox': dossier, 'postProcessAction': 'read', 'format': 'resolved', 'dataPropertyAttachmentsPrefixName': 'piece_',
+            'options': {'customEmailConfig': "={{ JSON.stringify(['UNSEEN', ['SINCE', $now.minus({ days: %d }).toFormat('yyyy-MM-dd')]]) }}" % jours}}
+IMAP = {'imap': {'id': '', 'name': 'Boîte de veille'}}
+c.n("Nouvelles lettres", 'n8n-nodes-base.emailReadImap', 2, boite('INBOX', 7), [-220, 200], credentials=IMAP)
+c.n("Flux RSS d'Outlook", 'n8n-nodes-base.emailReadImap', 2, boite('Flux RSS', 2), [-220, 420], credentials=IMAP, disabled=True)  # facultatif
+c.n("Mails reçus", 'n8n-nodes-base.noOp', 1, {}, [0, 300])
 c.n("Réglages", 'n8n-nodes-base.code', CODEV, code('w1c/reglages.js'), [220, 300])
 p, x = grist('GET', '/tables/Config/records', RC, retry=True)
 c.n("Lire la configuration", 'n8n-nodes-base.httpRequest', HTTPV, p, [440, 300], **x)
@@ -295,7 +299,7 @@ p, x = grist('GET', '/tables/Sources/records', RC, retry=True)
 c.n("Lire les sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [880, 300], **x)
 p, x = grist('GET', '/tables/Fiches_veille/records', RC, requete=[('sort', '-Collecte_le'), ('limit', '300')], retry=True)
 c.n("Lire les fiches récentes", 'n8n-nodes-base.httpRequest', HTTPV, p, [1100, 300], **x)
-c.n("Reconnaître la source", 'n8n-nodes-base.code', CODEV, code('w1c/reconnaitre.js', ['outils']), [1320, 300])
+c.n("Reconnaître la source", 'n8n-nodes-base.code', CODEV, code('w1c/reconnaitre.js', ['outils', 'lecture', 'lettre']), [1320, 300])
 c.n("Lettre d'une source ?", 'n8n-nodes-base.if', IFV, si('={{ $json.retenu }}', 'vrai'), [1540, 300])
 c.n("Mails ignorés", 'n8n-nodes-base.noOp', 1, {}, [1760, 500])
 c.n("Une lettre à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [1760, 200])
@@ -328,7 +332,7 @@ c.n("Rattacher les liens aux fiches", 'n8n-nodes-base.httpRequest', HTTPV, p, [5
 c.n("Préparer la lecture", 'n8n-nodes-base.code', CODEV, code('w1/preparer_lecture.js', noms=COMME_W1), [5280, 200])
 c.n("Lire les articles ?", 'n8n-nodes-base.if', IFV, si('={{ $json.lire }}', 'vrai'), [5500, 200])
 c.n("Lire les articles (W1a)", 'n8n-nodes-base.executeWorkflow', 1.2, appel('W1a · Lecture des articles'), [5720, 100], alwaysOutputData=True, onError='continueRegularOutput')
-for s_, d_, o in [("Nouveaux mails", "Réglages", 0), ("Réglages", "Lire la configuration", 0), ("Lire la configuration", "Configuration", 0),
+for s_, d_, o in [("Nouvelles lettres", "Mails reçus", 0), ("Flux RSS d'Outlook", "Mails reçus", 0), ("Mails reçus", "Réglages", 0), ("Réglages", "Lire la configuration", 0), ("Lire la configuration", "Configuration", 0),
                   ("Configuration", "Lire les sources", 0), ("Lire les sources", "Lire les fiches récentes", 0), ("Lire les fiches récentes", "Reconnaître la source", 0),
                   ("Reconnaître la source", "Lettre d'une source ?", 0), ("Lettre d'une source ?", "Une lettre à la fois", 0), ("Lettre d'une source ?", "Mails ignorés", 1),
                   ("Une lettre à la fois", "Fin des lettres", 0), ("Une lettre à la fois", "Préparer la lettre", 1), ("Préparer la lettre", "Demander à Albert ?", 0),

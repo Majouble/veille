@@ -24,7 +24,7 @@ articles.forEach((a, rang) => {
   const lien_normalise = normaliserLien(lien, suivi);
   if (!lien_normalise || vus.has(lien_normalise)) return;
   vus.add(lien_normalise);
-  elements.push({ ...commun, lien: sansSuivi(lien, suivi), lien_normalise, identifiant: couper(lien_normalise, 500), titre: a.titre, extrait: a.extrait, contenu: '' });
+  elements.push({ ...commun, lien: sansSuivi(lien, suivi), lien_normalise, identifiant: couper(lien_normalise, 500), titre: a.titre, extrait: a.extrait, contenu: '', date: a.date || lettre.date });
 });
 if (!elements.length) {
   const corps = sansMarques(texte);

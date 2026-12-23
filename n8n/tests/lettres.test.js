@@ -31,7 +31,7 @@ const mail = (o = {}) => ({ json: { html: LETTRE, text: 'x', subject: 'Lettre n�
 const SOURCES = [[1, { Nom: 'Source', Site: 'https://source.fr', Active: true, Adresse_expediteur: 'lettre@source.fr', Axes: ['L', 3] }],
   [2, { Nom: 'AEF', Site: 'https://aef.fr', Active: true, Payante: true, Adresse_expediteur: 'autre@x.fr ; @aef.fr' }], [3, { Nom: 'Éteinte', Active: false, Adresse_expediteur: 'n@eteinte.fr' }]];
 function depart(mails, { prequalification = true, sources = SOURCES } = {}) {
-  sorties = { 'Nouveaux mails': mails };
+  sorties = { 'Mails reçus': mails };
   run('Réglages', mails);
   sorties['Lire la configuration'] = records([[1, { Cle: 'veille.traitements', Valeur: JSON.stringify({ extraction: true, prequalification }) }], [2, { Cle: 'veille.consignes_albert', Valeur: '{"modele":"m","version":"4"}' }]]);
   run('Configuration', sorties['Lire la configuration']);
@@ -84,6 +84,18 @@ r = decouper(mail({ html: '<p><a href="https://eur01.safelinks.protection.outloo
 eq(r.elements[0].lien, 'https://www.source.fr/a/1', 'Safe Links déplié');
 decouper(mail({ html: '', text: 'Crues en Bretagne\nhttps://www.source.fr/a/2.\nSe désabonner : https://www.source.fr/z' }), reponse({ articles: [] }));
 eq(sorties['Préparer la lettre'][0].json.liens.map((x) => x.lien), ['https://www.source.fr/a/2'], 'lettre en texte simple');
+// --- flux RSS rangé par Outlook dans un dossier de la boîte
+{
+  const rss = (n, o = {}) => ({ json: { subject: 'Dépêche ' + n, date: new Date((now - n * 3600) * 1000).toISOString(), from: undefined, html: `<html><body><p>&nbsp;</p><a href="https://www.aef.fr/depeche/${n}">Afficher l'article...</a></body></html>`, ...o } });
+  const l = depart([rss(1), rss(2, { html: '', text: "Un chapô.\nAfficher l'article... <https://www.aef.fr/depeche/2>\n" }), rss(3, { html: '<a href="https://inconnu.fr/3">Afficher l’article…</a>' }), mail()]);
+  eq(l.map((x) => [x.retenu, x.source ? x.source.nom : x.raison]), [[false, "Article RSS : aucune source n'a ce site (inconnu.fr)"], [true, 'Source'], [true, 'AEF']], 'RSS : source trouvée par le lien, articles groupés');
+  sorties['Une lettre à la fois'] = [sorties['Reconnaître la source'][2]];
+  const p = run('Préparer la lettre', sorties['Une lettre à la fois']);
+  run('Lire le découpage', p);
+  const r = run('Articles de la lettre', sorties['Lire le découpage'])[0].json;
+  eq([p[0].json.demander, sorties['Lire le découpage'][0].json.suivre, r.trace], [false, false, []], 'RSS : sans Albert ni lien à suivre');
+  eq(r.elements.map((e) => [e.titre, e.extrait, e.lien, e.date]), [['Dépêche 1', '', 'https://www.aef.fr/depeche/1', now - 3600], ['Dépêche 2', 'Un chapô.', 'https://www.aef.fr/depeche/2', now - 7200]], 'RSS : titre, extrait, lien et date');
+}
 // --- suite commune avec W1
 decouper(mail(), reponse(bon), { 'https://clic.routeur.fr/c/1': 'https://www.ministere.fr/plan' });
 const q = run('Préparer la recherche', sorties['Articles de la lettre']);

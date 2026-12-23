@@ -8,7 +8,7 @@ const matiere = compact(d.texte);
 const present = (t) => { const c = compact(t); return c.length > 0 && matiere.includes(c); };
 let contenu = '';
 let erreur = '';
-let articles = [];
+let articles = lettre.articles || []; // flux RSS reçu par Outlook : un article par élément, rien à découper
 if (d.demander) {
   if (r.error) erreur = 'Albert ne répond pas : ' + message(r.error);
   else {
@@ -36,7 +36,7 @@ if (d.demander) {
 if (!erreur && d.coupee) erreur = 'Lettre trop longue : la fin n\'a pas été lue';
 // Les liens d'une lettre passent souvent par un compteur de clics : on cherche la vraie adresse, sauf si le lien mène déjà au site de la source
 const domaine = nomDuSite(source.site);
-articles.forEach((a) => { const h = nomDuSite(a.lien); a.suivre = !(domaine && (h === domaine || h.endsWith('.' + domaine))); });
+articles.forEach((a) => { const h = nomDuSite(a.lien); a.suivre = !lettre.articles && !(domaine && (h === domaine || h.endsWith('.' + domaine))); });
 const trace = d.demander ? [['AddRecord', 'Demandes_IA', null, { Type: 'Découpage de lettre', Statut: erreur && !articles.length ? 'Erreur' : 'Proposée', Modele: albert.modele,
   Version_consigne: albert.version, Contexte: d.contexte, Reponse: couper(contenu, 5000), Erreur: erreur, Traitee_le: Math.floor(Date.now() / 1000) }]] : [];
 return { json: { articles, erreur, trace, suivre: articles.some((a) => a.suivre) } };

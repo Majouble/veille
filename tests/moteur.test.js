@@ -81,4 +81,6 @@ eq(m.config.traitements.prequalification, false, 'Albert désactivé par défaut
   eq(vu('Animateur').map((x) => JSON.stringify(x)), ['[["Recherche",[1,5]],["Climat",[6]]]', '["Exercice"]'], 'à décider : thèmes regroupés, sans les fiches rejetées ni les axes existants');
   eq(vu('Contributeur'), [[], []], 'à décider : animateur seulement');
 }
+eq(M.actionRedemanderIa({ id: 6, lien: 'https://x.fr', origineTexte: 'Flux' })[3], { IA_statut: 'Demandée', A_traiter: true }, 'redemander avec le seul extrait : la page est relue');
+eq([{ lien: 'https://x.fr', origineTexte: 'Page' }, { lien: 'https://x.fr', origineTexte: 'Agent' }, { lien: '', origineTexte: '' }].map((f) => 'A_traiter' in M.actionRedemanderIa(f)[3]), [false, false, false], 'redemander : page déjà lue, texte fourni ou sans lien, pas de relecture');
 console.log(ok, 'réussis,', ko, 'échecs');

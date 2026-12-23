@@ -28,6 +28,11 @@ const ld=`<html><head><script type="application/ld+json">{"@context":"https://sc
 const e2=extrairePage(ld,'https://ex.org/a',500); eq([e2.titre,e2.date],['Titre LD',Math.floor(Date.parse('2026-12-11T10:00:00Z')/1000)],'json-ld'); eq(e2.texte.length>500,true,'corps ld');
 const vignettes=`<html><body><main><h1>Dossier</h1><p>${'Le vrai contenu de la page. '.repeat(30)}</p><article><p>Autre article</p></article><article><p>Encore un autre</p></article></main></body></html>`;
 eq(extrairePage(vignettes,'https://ex.org/d',500).texte.includes('Le vrai contenu'),true,'vignettes <article> ignorées');
+const phrase='Une phrase du rapport, assez longue pour compter comme du vrai texte dans la page lue. ';
+const blocs=(classe,contenu)=>extrairePage(`<html><body><main><h1>Rapport</h1><p>${phrase}</p><div class="${classe}">${contenu}</div></main></body></html>`,'https://ex.org/r',50).texte;
+eq(['teaser-text shareSelected','menuiserie','relatedness'].map((c)=>blocs(c,'<p>Le corps</p>').includes('Le corps')),[true,true,true],'classe qui contient « share » ou « menu » sans en être un : gardée');
+eq(['share','social-share','blocs partage_liens','main-menu mobile','cookies'].map((c)=>blocs(c,'Partager').includes('Partager')),[false,false,false,false,false],'vrais blocs de partage, menus et bandeaux : retirés');
+eq(blocs('newsletter',`<p>${phrase.repeat(9)}</p>`).split('Une phrase').length,11,'bloc qui porte l\'essentiel des phrases : gardé malgré son nom');
 eq(lireFlux('<rss><item><title>D</title><link>https://ex.org/1</link><lead>&lt;p&gt;Le chapô&lt;/p&gt;</lead></item></rss>','https://ex.org')[0].extrait,'Le chapô','chapô dans <lead>');
 const pay=`<html><body><article><p>Début de l'article.</p><p>Cet article est réservé aux abonnés.</p></article></body></html>`;
 eq(extrairePage(pay,'https://ex.org/p',500).payant,true,'payant');

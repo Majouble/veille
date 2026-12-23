@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Pages de la Cour des comptes : W1a et liseuse 0.1.0-alpha.17 (23/12/2026)
+
+- Correction, W1a : le corps des pages de la Cour des comptes était retiré, car le nom de son bloc (`shareSelected`) contient « share »,
+  comme les boutons de partage. Ces blocs sont reconnus au mot entier, et gardés s'ils portent l'essentiel des phrases de la page.
+- Liseuse : « Redemander à Albert » fait aussi relire la page quand seul l'extrait de la source est connu. Le texte venu du flux
+  n'est plus annoncé comme « Texte complet récupéré ».
+- W1a est à réimporter ; W1 et W1b ne changent pas.
+
 ## Tags et axes absents des listes : W1b, liseuse 0.1.0-alpha.16, administration 0.1.0-alpha.10, modèle 0.4.8 (22/12/2026, soir)
 
 - W1b : quand aucun tag de la liste ne convient, Albert peut en suggérer un ou deux ; quand aucun axe ne convient, il note le

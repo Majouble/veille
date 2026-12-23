@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.16 (22/12/2026)";
+  const VERSION = "0.1.0-alpha.17 (23/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -333,7 +333,7 @@
           ${retenue && f.libellesTags.length ? `<p class="meta">Tags : ${esc(f.libellesTags.join(", "))}</p>` : ""}
           ${retenue && f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}
           <section><p class="meta" id="etat-texte"></p>
-            <details id="texte-complet"${etatLiseuse.texteDeplie === f.id ? " open" : ""} hidden><summary>Texte complet récupéré, sans sa mise en page</summary><div class="texte" id="texte-integral"></div></details>
+            <details id="texte-complet"${etatLiseuse.texteDeplie === f.id ? " open" : ""} hidden><summary>${["Flux", "Lettre"].includes(f.origineTexte) ? "Texte fourni par la source, la page n'a pas été lue" : "Texte complet récupéré, sans sa mise en page"}</summary><div class="texte" id="texte-integral"></div></details>
             ${d.relancer ? '<button type="button" class="lien" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}
             ${d.fournirTexte ? texteFourniHtml(f) : ""}</section>
           <section class="encart note"><h3>Ma note personnelle</h3>
@@ -592,7 +592,7 @@
       case "choisir-pdf": return $("t-pdf").click();
       case "fournir-texte": return fournirTexte(f);
       case "reprendre-ia": return reprendrePropositions(f);
-      case "demander-ia": etatLiseuse.saisie = false; return ecrire([M.actionDemanderIa(f.id)], "Demande envoyée : Albert passe tous les quarts d'heure, de 7 h à 21 h.");
+      case "demander-ia": etatLiseuse.saisie = false; return ecrire([M.actionRedemanderIa(f)], (M.pageARelire(f) ? "Demande envoyée : la page est relue, puis Albert reprend la fiche. " : "Demande envoyée : ") + "Albert passe tous les quarts d'heure, de 7 h à 21 h.");
       case "retenir": return retenir(f);
       case "rejeter": return rejeter(f);
       case "confirmation": return demanderConfirmation(f);

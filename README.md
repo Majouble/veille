@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.16 (22/12/2026)**, pour le modèle de données v0.4.8.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.17 (23/12/2026)**, pour le modèle de données v0.4.8.
 
 ### Contenu
 
@@ -58,7 +58,7 @@ reporte là, et seulement là.
 ### Tester (dans une session Claude, le poste étant verrouillé)
 
 ```
-node tests/moteur.test.js      # règles : 51 vérifications
+node tests/moteur.test.js      # règles : 53 vérifications
 node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 87 vérifications (Playwright)
 node tests/mise-a-jour.test.js # versions cohérentes et rechargement automatique : 11 vérifications (Playwright)
 ```
@@ -95,7 +95,7 @@ Tests : `node tests/administration.test.js` (28 vérifications sur un faux docum
 | `n8n/W2_Decouverte_des_sources.json` | W2 · Découverte des sources : trouve seul le mode de collecte d'une source active (flux déclaré, adresse courante de flux, plan du site, motif de lien, sinon suivi à la main) |
 | `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js`, `matiere.js` sont recopiés dans les nœuds qui en ont besoin) |
 | `n8n/construire.py` | Reconstruit les fichiers JSON à partir de `n8n/code/` |
-| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (33), simulation des nœuds Code de W1 et W1a (58), de W1b (35) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
+| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (36), simulation des nœuds Code de W1 et W1a (58), de W1b (35) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
 
 Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
 renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les

@@ -347,6 +347,9 @@
     return q && (reprise || pareil(fiche.ia.resume, q.resume) || (fiche.ia.axe && fiche.ia.axe === Number(q.axe))) ? "Validée" : "Rejetée";
   }
   const actionDemanderIa = (ficheId) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.iaStatut]: "Demandée" }];
+  // Seul l'extrait est connu : redemander sans relire la page redonnerait la même réponse
+  const pageARelire = (f) => !!f.lien && !["Page", "Agent"].includes(f.origineTexte);
+  const actionRedemanderIa = (f) => ["UpdateRecord", TABLES.fiches, f.id, { [F.iaStatut]: "Demandée", ...(pageARelire(f) ? { [F.aTraiter]: true } : {}) }];
   // Texte collé ou tiré d'un PDF par un agent : une seule ligne de Textes par fiche, puis Albert repasse
   function actionsTexteFourni(fiche, texte, ligneTexte, preparerIa) {
     const champs = { Texte: texte, Origine: "Agent", Lu_le: Math.floor(Date.now() / 1000), Article_payant: false };
@@ -371,7 +374,7 @@
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
     fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
-    trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, actionsTexteFourni,
+    trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, pageARelire, actionRedemanderIa, actionsTexteFourni,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

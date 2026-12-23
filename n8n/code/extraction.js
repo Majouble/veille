@@ -37,7 +37,10 @@ function blocPrincipal(html) {
   let h = String(html).replace(/<!--[\s\S]*?-->/g, ' ');
   h = h.replace(/<(script|style|noscript|template|svg|iframe|form|button|select)\b[\s\S]*?<\/\1>/gi, ' ');
   h = h.replace(/<(nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ');
-  h = h.replace(/<(div|section|ul)\b[^>]*(class|id)\s*=\s*["'][^"']*(menu|breadcrumb|fil-ariane|share|partage|cookie|newsletter|related|pagination|sidebar)[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  // Menus, partages, bandeaux : reconnus au mot entier (« social-share », pas « shareSelected »), et laissés s'ils portent l'essentiel des phrases
+  const allege = h.replace(/<(div|section|ul)\b[^>]*\b(class|id)\s*=\s*["'](?:[^"']*[\s_-])?(menu|breadcrumb|fil-ariane|share|partage|cookie|newsletter|related|pagination|sidebar)s?(?:[\s_-][^"']*)?["'][^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  const phrases = (x) => texteBrut(x).split('\n').filter((l) => l.length >= 80 && !/^\s*-/.test(l)).join('').length;
+  if (phrases(allege) * 2 >= phrases(h)) h = allege;
   const articles = [...h.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)].map((m) => texteBrut(m[1]));
   const article = articles.sort((a, b) => b.length - a.length)[0] || '';
   const main = h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || h.match(/<[^>]+role\s*=\s*["']main["'][^>]*>([\s\S]*)/i);

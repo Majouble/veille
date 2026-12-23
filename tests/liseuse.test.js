@@ -315,6 +315,16 @@ const { servir } = require('./banc.js');
   a = await pageAlbert({}, false);
   verif(!(await a.$('.propositions')) && !!(await a.$('#texte-fourni')), 'Albert désactivé : rien d\'affiché, le texte reste fournissable');
   await a.close();
+  // synthèse de presse : articles cités sous l'essentiel
+  const s = await nouvellePage(1400);
+  await s.evaluate(() => { window.REST_TEST.Textes[0].fields.Texte = 'Le sujet du jour.\n\nArticles cités :\n- La Croix : https://presse.fr/a?b=1&c=2\n- <i>Le Monde</i> : https://presse.fr/b'; });
+  await s.click('.onglets >> text=Tout le fonds');
+  await s.click('.carte >> text=Crues');
+  await s.waitForSelector('#articles-cites:not([hidden])');
+  verif(JSON.stringify(await s.$$eval('#articles-cites a', (l) => l.map((x) => [x.textContent, x.href, x.rel]))) === JSON.stringify([['La Croix ↗', 'https://presse.fr/a?b=1&c=2', 'noopener noreferrer'], ['<i>Le Monde</i> ↗', 'https://presse.fr/b', 'noopener noreferrer']]), 'articles cités, en liens');
+  verif(!(await s.textContent('#texte-integral')).includes('presse.fr'), 'articles cités : retirés du texte complet');
+  await s.screenshot({ path: '/tmp/liseuse-cites.png' });
+  await s.close();
   // téléphone
   const t = await nouvellePage(390);
   await t.click('.onglets >> text=Tout le fonds');

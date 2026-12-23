@@ -54,4 +54,17 @@ function lireLettre(html, texte) {
   return { texte: annote.replace(/[ \t\r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim(), liens };
 }
 const sansMarques = (t) => String(t ?? '').replace(/ *\[lien \d+\]/g, '').replace(/[ \t]+/g, ' ').trim();
+// Lignes choisies par Albert, sous la forme [[3, 12], [40, 40]] ou [3, 4, 5] : numéros des lignes qui existent, dans l'ordre
+function lignesChoisies(choix, nombre) {
+  const retenues = new Set();
+  for (const c of Array.isArray(choix) ? choix : [choix]) {
+    const [debut, fin = debut] = (Array.isArray(c) ? c : [c]).map(Number);
+    if (!Number.isInteger(debut) || !Number.isInteger(fin)) continue;
+    for (let n = Math.max(1, debut); n <= Math.min(fin, nombre); n++) retenues.add(n);
+  }
+  return [...retenues].sort((a, b) => a - b);
+}
+const texteDeLigne = (t) => sansMarques(t).replace(/\( +/g, '(').replace(/ +([,.)])/g, '$1');
+// Titre de la rubrique de la liseuse qui liste les articles cités : le même dans liseuse-moteur.js
+const TITRE_CITES = 'Articles cités :';
 // ===== fin des lettres =====

@@ -2,7 +2,7 @@
 const ctx = $('Une lettre à la fois').first().json;
 const { config, lettre, source } = ctx;
 const { texte } = $('Préparer la lettre').first().json;
-const { articles, erreur, trace, suivre } = $('Lire le découpage').first().json;
+const { articles, sujets, erreur, trace, suivre } = $('Lire le découpage').first().json;
 const suivi = config.dedoublonnage.parametres_suivi;
 const vraies = new Map();
 if (suivre) {
@@ -26,6 +26,13 @@ articles.forEach((a, rang) => {
   vus.add(lien_normalise);
   elements.push({ ...commun, lien: sansSuivi(lien, suivi), lien_normalise, identifiant: couper(lien_normalise, 500), titre: a.titre, extrait: a.extrait, contenu: '', date: a.date || lettre.date });
 });
+// Synthèse de presse : une fiche par sujet, sans lien principal ; les articles cités sont listés à la fin de son texte
+for (const s of sujets) {
+  const identifiant = lettre.id + '#' + s.ligne;
+  const cites = s.cites.filter((c) => adressePublique(c.lien)).map((c) => '- ' + c.nom + ' : ' + sansSuivi(c.lien, suivi));
+  elements.push({ ...commun, lien: '', lien_normalise: identifiant, identifiant, titre: s.titre, extrait: couper(s.passage, 2000),
+    contenu: [source.payante ? couper(s.passage, 2000) : s.passage, cites.length ? TITRE_CITES + '\n' + cites.join('\n') : ''].filter(Boolean).join('\n\n') });
+}
 if (!elements.length) {
   const corps = sansMarques(texte);
   elements.push({ ...commun, lien: '', lien_normalise: lettre.id, identifiant: lettre.id, titre: lettre.objet || 'Lettre de ' + source.nom,

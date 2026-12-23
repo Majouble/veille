@@ -11,7 +11,7 @@ const consignes = (() => {
   try { return (l && JSON.parse(l.fields.Valeur)) || {}; } catch (e) { return {}; }
 })();
 const albert = { actif: !!base.config.traitements.prequalification && !!consignes.modele, modele: String(consignes.modele || ''),
-  version: String(consignes.version || '1'), consigne: String(consignes.lettres || '') };
+  version: String(consignes.version || '1'), consigne: String(consignes.lettres || ''), consigne_sujets: String(consignes.lettres_sujets || '') };
 // « lettre@site.fr » ou « @site.fr » (tout le domaine), plusieurs adresses possibles
 const attendues = lignes('Lire les sources').flatMap((s) => String(s.fields.Adresse_expediteur || '').toLowerCase().split(/[\s,;<>]+/).filter((a) => a.includes('@')).map((adresse) => ({ adresse, s })));
 function trouver(adresse) {
@@ -34,7 +34,7 @@ function sourceDuLien(lien) {
   const l = lignes('Lire les sources').filter((s) => { const d = nomDuSite(s.fields.Site); return d && (h === d || h.endsWith('.' + d)); });
   return l.find((s) => s.fields.Active && s.fields.Mode_collecte === "Lettre d'information") || l.find((s) => s.fields.Active) || l[0];
 }
-const decrire = (s) => { const f = s.fields; return { id: s.id, mode: 'Lettre', nom: f.Nom || '', site: f.Site || '', payante: !!f.Payante, axes: Array.isArray(f.Axes) ? f.Axes.slice(1) : [], etat: f.Etat_flux || '' }; };
+const decrire = (s) => { const f = s.fields; return { id: s.id, mode: 'Lettre', nom: f.Nom || '', site: f.Site || '', payante: !!f.Payante, sujets: f.Contenu_a_lire === 'Sujets de la lettre', axes: Array.isArray(f.Axes) ? f.Axes.slice(1) : [], etat: f.Etat_flux || '' }; };
 const parSource = new Map();
 const sorties = $('Mails reçus').all().map(({ json: m }) => {
   const article = articleRss(m);

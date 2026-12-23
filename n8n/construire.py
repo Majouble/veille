@@ -223,15 +223,17 @@ d.n("Analyser l'accueil", 'n8n-nodes-base.code', CODEV, code('w2/analyser_accuei
 cand = site('={{ $json.url }}', "={{ $('Une source à la fois').first().json.reglages.agent_http }}", delai=15000)
 cand['options']['batching'] = {'batch': {'batchSize': 1, 'batchInterval': 1500}}  # une adresse toutes les 1,5 seconde
 d.n("Essayer les adresses", 'n8n-nodes-base.httpRequest', HTTPV, cand, [1760, 400], **TOL)
-d.n("Choisir le mode", 'n8n-nodes-base.code', CODEV, code('w2/choisir_mode.js', ['outils', 'lecture', 'extraction', 'decouverte']), [1980, 400])
+d.n("Adresses à approfondir", 'n8n-nodes-base.code', CODEV, code('w2/approfondir.js', ['outils', 'lecture', 'extraction', 'decouverte']), [1980, 400])
+d.n("Essayer ces adresses", 'n8n-nodes-base.httpRequest', HTTPV, cand, [2200, 400], **TOL)
+d.n("Choisir le mode", 'n8n-nodes-base.code', CODEV, code('w2/choisir_mode.js', ['outils', 'lecture', 'extraction', 'decouverte']), [2420, 400])
 p, x = grist('POST', '/apply', RD, corps='={{ JSON.stringify($json.actions) }}')
-d.n("Enregistrer dans Sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [2200, 400], **x)
+d.n("Enregistrer dans Sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [2640, 400], **x)
 for s_, d_, o in [("Toutes les 15 minutes en journée", "Réglages", 0), ("Source à découvrir (Grist)", "Réglages", 0),
                   ("Réglages", "Lire les sources", 0), ("Lire les sources", "Sources à découvrir", 0),
                   ("Sources à découvrir", "Une source à la fois", 0), ("Une source à la fois", "Fin", 0),
                   ("Une source à la fois", "Lire robots.txt", 1), ("Lire robots.txt", "Lire l'accueil", 0),
                   ("Lire l'accueil", "Analyser l'accueil", 0), ("Analyser l'accueil", "Essayer les adresses", 0),
-                  ("Essayer les adresses", "Choisir le mode", 0), ("Choisir le mode", "Enregistrer dans Sources", 0),
+                  ("Essayer les adresses", "Adresses à approfondir", 0), ("Adresses à approfondir", "Essayer ces adresses", 0), ("Essayer ces adresses", "Choisir le mode", 0), ("Choisir le mode", "Enregistrer dans Sources", 0),
                   ("Enregistrer dans Sources", "Une source à la fois", 0)]:
     d.lie(s_, d_, o)
 

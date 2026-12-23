@@ -23,7 +23,8 @@ let lu_le = null;
 if (page && page.texte.length >= seuil) { texte = page.texte; origine = 'Page'; lu_le = maintenant; }
 else {
   if (page && !raison) raison = page.payant ? 'Article payant' : 'Texte de la page trop court (' + page.texte.length + ' caractères)';
-  if ((f.contenu || '').length >= seuil) { texte = f.contenu; origine = origineVoie; }
+  if ((f.contenu || '').length >= seuil || (f.contenu && !f.lien)) { // sans lien (sujet d'une synthèse), rien d'autre à lire
+    texte = f.contenu; origine = origineVoie; }
   else if (f.extrait && !(f.contenu_a_lire === 'À la main' && origineVoie === 'Flux')) { // « À la main » : le résumé du flux ne vaut rien
     texte = f.extrait; origine = origineVoie; }
 }

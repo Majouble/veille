@@ -86,6 +86,9 @@ const vrai = 'Les universités accueillent chaque année davantage d’étudiant
 const page = 'Note thématique\n\n-\n\n- Envoyer à un ami\n\n- Partager cette page sur Facebook\n\nLe 27 novembre à 15h07\n\n' + vrai + '\n- Un vrai point';
 eq(M.nettoyerTexte(page), 'Note thématique\n\nLe 27 novembre à 15h07\n\n' + vrai + '\n- Un vrai point', 'texte nettoyé');
 eq([M.debutDuTexte(page), M.debutDuTexte(page, 40), M.debutDuTexte('Court')], [vrai, 'Les universités accueillent chaque…', ''], 'début du texte');
+// synthèse de presse : articles cités séparés du texte, adresses http seulement
+eq(M.articlesCites('Un sujet.\n\nArticles cités :\n- La Croix : https://x.fr/a\n- Piège : javascript:alert(1)'), { texte: 'Un sujet.', cites: [{ nom: 'La Croix', lien: 'https://x.fr/a' }] }, 'articles cités');
+eq(M.articlesCites('Texte ordinaire\n- a : b'), { texte: 'Texte ordinaire\n- a : b', cites: [] }, 'texte sans article cité');
 // Albert : ce que devient sa proposition selon ce que l'agent garde
 const propose = { id: 9, ia: { resume: 'Une synthèse.', axe: 3 } };
 eq([M.issueProposition({ ia: null }, { axe: 3 }), M.issueProposition(propose, null), M.issueProposition(propose, { axe: '3', resume: '' }), M.issueProposition(propose, { axe: '2', resume: 'une synthese.' }),

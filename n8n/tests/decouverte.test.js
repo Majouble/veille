@@ -28,7 +28,10 @@ const scenario = (site, robots, accueil, reponses) => {
   sorties['Lire robots.txt'] = [robots === null ? { json: { error: { message: '404' } } } : reponseTexte(W2, 'Lire robots.txt', robots)];
   const cands = run("Analyser l'accueil", [accueil === null ? { json: { error: { message: 'getaddrinfo ENOTFOUND' } } } : reponseTexte(W2, "Lire l'accueil", accueil)]);
   const rep = cands.map((c) => (reponses[c.json.url] !== undefined ? reponseTexte(W2, 'Essayer les adresses', reponses[c.json.url]) : { json: { error: { message: '404 Not Found' } } }));
-  return { cands: cands.map((c) => c.json.url), champs: run('Choisir le mode', rep)[0].json.actions[0][3] };
+  sorties['Essayer les adresses'] = rep;
+  const suite = run('Adresses à approfondir', rep);
+  const rep2 = suite.map((c) => (reponses[c.json.url] !== undefined ? reponseTexte(W2, 'Essayer ces adresses', reponses[c.json.url]) : { json: { error: { message: '404 Not Found' } } }));
+  return { cands: cands.map((c) => c.json.url), suite: suite.map((c) => c.json.url), champs: run('Choisir le mode', rep2)[0].json.actions[0][3] };
 };
 const flux = (n) => `<rss><channel>${Array.from({ length: n }, (_, i) => `<item><title>Article ${i + 1}</title><link>https://a.fr/actu/${i}</link></item>`).join('')}</channel></rss>`;
 // 1. flux déclaré dans la page d'accueil
@@ -62,5 +65,19 @@ eq(['Mode_collecte' in r.champs, /^Site injoignable/.test(r.champs.Etat_flux)], 
 // flux annoncé par un simple lien, et adresses inconnues qui répondent par une page « introuvable » sans code d'erreur
 const introuvable = '<html><body>Page introuvable</body></html>';
 const lie = scenario('https://k.fr', '', '<a href="/flux-rss/">Flux RSS</a><a href="/avis/feed/">Avis</a>', { 'https://k.fr/avis/feed/': flux(3), 'https://k.fr/feed/': introuvable, 'https://k.fr/rss': introuvable });
-eq([lie.cands[0], lie.cands[1], lie.champs.Mode_collecte, lie.champs.Flux], ['https://k.fr/avis/feed/', 'https://k.fr/feed/', 'Flux RSS', 'https://k.fr/avis/feed/'], 'flux trouvé par un lien de la page');
+eq([lie.cands[0], lie.cands[1], lie.champs.Mode_collecte, lie.champs.Flux], ['https://k.fr/flux-rss/', 'https://k.fr/avis/feed/', 'Flux RSS', 'https://k.fr/avis/feed/'], 'flux trouvé par un lien de la page');
+// page qui liste plusieurs flux, derrière un lien de l'accueil (cas du Conseil d'État)
+r = scenario('https://l.fr', null, '<a href="/outils/flux-rss">Flux RSS</a>', {
+  'https://l.fr/outils/flux-rss': '<a href="/outils/flux-rss">Flux RSS</a><a href="/rss/avis-rss">Avis</a><a href="/rss/actualites-rss">Actualités</a><a href="/rss/vide-rss">Vide</a>',
+  'https://l.fr/rss/avis-rss': flux(4), 'https://l.fr/rss/actualites-rss': flux(5), 'https://l.fr/rss/vide-rss': introuvable });
+eq([r.suite[0], r.champs.Mode_collecte, r.champs.Flux, /Autres flux du site : https:\/\/l\.fr\/rss\/avis-rss\./.test(r.champs.Etat_flux)], ['https://l.fr/rss/actualites-rss', 'Flux RSS', 'https://l.fr/rss/actualites-rss', true], 'flux listés par une page');
+// plan du site régénéré chaque nuit : écarté, y compris derrière un index
+const plan = (n, date) => `<urlset>${Array.from({ length: n }, (_, i) => `<url><loc>https://m.fr/p/${i}</loc><lastmod>${date(i)}</lastmod></url>`).join('')}</urlset>`;
+const index = '<sitemapindex><sitemap><loc>https://m.fr/s1.xml</loc><lastmod>2026-12-22</lastmod></sitemap></sitemapindex>';
+r = scenario('https://m.fr', null, '<html></html>', { 'https://m.fr/sitemap.xml': index, 'https://m.fr/s1.xml': plan(30, () => '2026-12-22') });
+eq([r.suite, r.champs.Mode_collecte, /même date à toutes ses pages/.test(r.champs.Etat_flux)], [['https://m.fr/s1.xml'], 'Manuel', true], 'plan sans vraies dates : manuel');
+r = scenario('https://m.fr', null, `<html>${liens}</html>`, { 'https://m.fr/sitemap.xml': plan(30, () => '2026-12-22') });
+eq([r.champs.Mode_collecte, r.champs.Motif_lien], ['Page web', '/actualites/'], 'plan sans vraies dates : page web');
+r = scenario('https://m.fr', null, '<html></html>', { 'https://m.fr/sitemap.xml': index, 'https://m.fr/s1.xml': plan(30, (i) => '2026-11-' + String(1 + (i % 28)).padStart(2, '0')) });
+eq([r.champs.Mode_collecte, r.champs.Flux], ['Plan du site', 'https://m.fr/sitemap.xml'], 'plan aux vraies dates : gardé');
 console.log(ok, 'réussis,', ko, 'échecs');

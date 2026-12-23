@@ -96,6 +96,24 @@ eq(sorties['Préparer la lettre'][0].json.liens.map((x) => x.lien), ['https://ww
   eq([p[0].json.demander, sorties['Lire le découpage'][0].json.suivre, r.trace], [false, false, []], 'RSS : sans Albert ni lien à suivre');
   eq(r.elements.map((e) => [e.titre, e.extrait, e.lien, e.date]), [['Dépêche 1', '', 'https://www.aef.fr/depeche/1', now - 3600], ['Dépêche 2', 'Un chapô.', 'https://www.aef.fr/depeche/2', now - 7200]], 'RSS : titre, extrait, lien et date');
 }
+// --- synthèse de presse : une fiche par sujet
+{
+  const lien = (n, nom) => `<a href="https://presse${n}.fr/a?utm_source=x">${nom}</a>`;
+  const html = `<h1>À retenir</h1><p>Parcoursup ouvre (${lien(1, 'Le Monde')}).</p><h2>Parcoursup</h2><h3>Les évolutions</h3><p>La dernière session ouvre (${lien(2, 'La Croix')}, ${lien(3, 'L’Humanité')}).</p>
+    <h2>Mouvement lycéen</h2><p>Le décret est examiné (${lien(4, 'France Info')}).</p><ul><li>Un rassemblement est prévu à Rennes (${lien(5, 'Actu.fr')}).</li></ul><p>Parcoursup, encore (${lien(2, 'La Croix')}, ${lien(6, 'https://presse6.fr')}).</p>`;
+  const sources = [[1, { ...SOURCES[0][1], Contenu_a_lire: 'Sujets de la lettre' }]];
+  const albert = reponse({ sujets: [{ titre: 'Parcoursup', lignes: [[3, 5], [9, 9]] }, { titre: 'Mouvement lycéen', lignes: [[6, 7]] }, { titre: 'Colère des professeurs', lignes: [8, 99] }, { titre: 'Répété', lignes: [[3, 4]] }, { titre: 'Hors', lignes: [[50, 60]] }] });
+  const r = decouper(mail({ html }), albert, {}, { sources });
+  const envoi = sorties['Préparer la lettre'][0].json.corps.messages[1].content;
+  eq([/\[§5\] La dernière session ouvre \(La Croix, L’Humanité\)\./.test(envoi), /lien \d|https?:\/\/presse[1-5]/.test(envoi)], [true, false], 'synthèse : lignes numérotées, sans lien ni adresse');
+  eq(r.elements.map((e) => [e.titre, e.lien, e.identifiant]), [['Parcoursup', '', 'mail:abc@routeur.fr#3'], ['Mouvement lycéen', '', 'mail:abc@routeur.fr#6'], ['Un rassemblement est prévu à Rennes (Actu.fr).', '', 'mail:abc@routeur.fr#8']], 'une fiche par sujet, titre inventé remplacé, lignes jamais reprises deux fois');
+  eq(r.elements[0].contenu, 'Les évolutions\nLa dernière session ouvre (La Croix, L’Humanité).\nParcoursup, encore (La Croix, https://presse6.fr).\n\nArticles cités :\n- La Croix : https://presse2.fr/a\n- L’Humanité : https://presse3.fr/a\n- presse6.fr : https://presse6.fr/a', 'texte du sujet mot pour mot, puis articles cités');
+  eq([sorties['Lire le découpage'][0].json.suivre, r.avertissement], [false, ''], 'synthèse : aucun lien suivi');
+  const q = run('Préparer la recherche', sorties['Articles de la lettre']);
+  const t = run('Trier', q.map((x) => ({ json: { records: x.json.sorte === 'source' ? [{ id: 1, fields: {} }] : [] } })))[0].json;
+  eq([t.actions[1][3].Titre.length, t.actions[1][3].Lien], [3, ['', '', '']], 'synthèse : fiches écrites sans lien');
+  eq(decouper(mail({ html }), { json: { error: { message: '503' } } }, {}, { sources }).elements.map((e) => e.titre), ['Lettre n° 12'], 'synthèse, Albert en panne : une seule fiche');
+}
 // --- suite commune avec W1
 decouper(mail(), reponse(bon), { 'https://clic.routeur.fr/c/1': 'https://www.ministere.fr/plan' });
 const q = run('Préparer la recherche', sorties['Articles de la lettre']);

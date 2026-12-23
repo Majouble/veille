@@ -13,13 +13,14 @@ function fluxDeclares(html, base) {
   return res.slice(0, 3);
 }
 // Liens ordinaires de la page d'accueil qui ont l'air de mener à un flux (« RSS » en pied de page)
-function liensDeFlux(html, base) {
+function liensDeFlux(html, base, nombre = 3) {
   const res = [];
   for (const m of String(html ?? '').matchAll(/<a\b([^>]*)>/gi)) {
-    const lien = absolu(attributs(m[1]).href, base);
-    if (lien && /\/(feeds?|rss|atom)\b|\b(rss|feeds?|atom)\.xml|\.rss\b/i.test(lien) && !/comments?\/feed/i.test(lien) && !res.includes(lien)) res.push(lien);
+    const lien = (absolu(attributs(m[1]).href, base) || '').split('#')[0];
+    if (lien && lien !== base && /\/(feeds?|rss|atom)\b|\b(rss|feeds?|atom)\.xml|[-_.]rss\b/i.test(lien) && !/comments?\/feed/i.test(lien) && !res.includes(lien)) res.push(lien);
   }
-  return res.slice(0, 3);
+  // les actualités d'abord : c'est le flux le plus général
+  return res.sort((a, b) => /actu|news/i.test(b) - /actu|news/i.test(a)).slice(0, nombre);
 }
 function plansDeclares(robots, base) {
   const res = [];
@@ -28,6 +29,14 @@ function plansDeclares(robots, base) {
   return res.sort((a, b) => /news|actu/i.test(b) - /news|actu/i.test(a)).slice(0, 2);
 }
 const estFlux = (corps) => /<(rss|feed|rdf:RDF)\b/i.test(String(corps ?? ''));
+// Certains sites redonnent chaque nuit la même date à toutes leurs pages : leur plan ne dit pas lesquelles sont nouvelles
+function planSansNouveautes(entrees) {
+  const jours = entrees.filter((e) => e.date).map((e) => jourParis(e.date));
+  if (jours.length < 10) return false;
+  const compte = new Map();
+  for (const j of jours) compte.set(j, (compte.get(j) || 0) + 1);
+  return Math.max(...compte.values()) * 2 > jours.length;
+}
 // Motif de lien : le premier dossier de chemin le plus fréquent parmi les liens à titre long du site
 function devinerMotif(html, base) {
   const hote = nomDuSite(base);

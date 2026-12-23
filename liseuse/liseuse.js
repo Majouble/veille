@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.18 (23/12/2026)";
+  const VERSION = "0.1.0-alpha.19 (23/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -418,6 +418,7 @@
       <div class="corps">
           ${f.pourquoi ? `<section class="encart pourquoi"><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
           ${essentielHtml(f)}
+          <section class="encart cites" id="articles-cites" hidden></section>
           ${retenue && f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste</h3><p>${esc(f.commentaire)}</p></section>` : ""}
           ${retenue && f.libellesTags.length ? `<p class="meta">Tags : ${esc(f.libellesTags.join(", "))}</p>` : ""}
           ${retenue && f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}
@@ -533,10 +534,13 @@
     const etat = (raison) => { if (ouverte()) $("etat-texte").textContent = raison; };
     const montrer = ({ brut, origine }) => {
       if (!ouverte()) return;
-      $("texte-integral").innerHTML = (origine ? `<p class="meta">${esc(origine)}</p>` : "") + paragraphes(M.nettoyerTexte(brut));
+      const { texte, cites } = M.articlesCites(brut);
+      $("articles-cites").innerHTML = `<h3>Articles cités (${cites.length})</h3><ul>${cites.map((c) => `<li><a href="${esc(c.lien)}" target="_blank" rel="noopener noreferrer">${esc(c.nom)} ↗</a></li>`).join("")}</ul>`;
+      $("articles-cites").hidden = !cites.length;
+      $("texte-integral").innerHTML = (origine ? `<p class="meta">${esc(origine)}</p>` : "") + paragraphes(M.nettoyerTexte(texte));
       $("texte-complet").hidden = false;
       $("etat-texte").textContent = "";
-      const debut = $("debut-texte") && M.debutDuTexte(brut);
+      const debut = $("debut-texte") && M.debutDuTexte(texte);
       if (debut) { $("debut-texte").lastElementChild.innerHTML = paragraphes(debut); $("debut-texte").hidden = false; }
     };
     if (!M.texteAffichable(etatLiseuse.modele.config, f)) return etat("Le texte complet de cette source n'est pas affiché (droits de la presse) : lisez l'article sur le site.");

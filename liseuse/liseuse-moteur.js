@@ -5,7 +5,7 @@
    connectée, filtres et recherche, contrôles avant écriture, actions Grist à envoyer. Testé seul (tests/moteur.test.js).
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
-     lireConfig, emailConnecte, preparer, droits, fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires,
+     lireConfig, emailConnecte, preparer, droits, fichesAffichees, texteAffichable, nettoyerTexte, articlesCites, debutDuTexte, controlerSignalement, controlerQualification, obligatoires,
      actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi,
      issueProposition, actionDemanderIa, actionsTexteFourni.
    Utilise : rien (fonctions pures).
@@ -297,6 +297,13 @@
       return !l.trim() || (nu && !LIEN_DE_PARTAGE.test(nu));
     }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
+  // Synthèse de presse (W1c) : la liste des articles cités suit le texte du sujet, une ligne « - nom : adresse » par article
+  const TITRE_CITES = "Articles cités :"; // le même dans n8n/code/lettre.js
+  function articlesCites(texte) {
+    const [avant, liste = ""] = String(texte || "").split(new RegExp("(?:^|\\n)" + TITRE_CITES + "\\n"));
+    const cites = liste.split("\n").map((l) => /^- (.+) : (https?:\/\/\S+)$/.exec(l.trim())).filter(Boolean).map(([, nom, lien]) => ({ nom, lien }));
+    return cites.length ? { texte: avant.trim(), cites } : { texte: String(texte || ""), cites: [] };
+  }
   // À défaut de résumé et d'extrait : les premiers vrais paragraphes du texte (ni titre, ni date, ni légende)
   function debutDuTexte(texte, max = 700) {
     let debut = "";
@@ -406,7 +413,7 @@
 
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
-    fichesAffichees, blocs, actionGarder, actionEcarter, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
+    fichesAffichees, blocs, actionGarder, actionEcarter, texteAffichable, nettoyerTexte, articlesCites, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
     trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, pageARelire, actionRedemanderIa, actionsTexteFourni,
   };

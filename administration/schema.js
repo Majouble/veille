@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.9 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.10 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.9";
+  const VERSION_MODELE = "0.4.10";
 
   // Sources.Lecture et Sources.Lecture_detail : les vingt dernières fiches collectées, hors celles que n8n est encore en train de lire
   const FICHES_RECENTES = `if not $Active or not $Mode_collecte or $Mode_collecte in ("Manuel", "Lettre d'information"):
@@ -76,7 +76,7 @@ repete = max([contenus.count(c) for c in contenus] or [0])
       {"id": "Flux", "type": "Text"},
       {"id": "Motif_lien", "type": "Text"},
       {"id": "Selecteur", "type": "Text"},
-      {"id": "Contenu_a_lire", "type": "Choice", "choix": ["Automatique", "Page", "PDF joint", "Résumé du flux", "À la main"]},
+      {"id": "Contenu_a_lire", "type": "Choice", "choix": ["Automatique", "Page", "PDF joint", "Résumé du flux", "Sujets de la lettre", "À la main"]},
       {"id": "Adresse_expediteur", "type": "Text"},
       {"id": "Etat_flux", "type": "Text"},
       {"id": "Verifie_le", "type": "DateTime:Europe/Paris"},

@@ -62,7 +62,7 @@ function extrairePage(html, base, seuil) {
     if (bloc.length > texte.length) texte = bloc;
   }
   return {
-    titre: couper(ld.titre || m['og:title'] || m['twitter:title'] || titreHtml, 300),
+    titre: couper([ld.titre, m['og:title'], m['twitter:title'], titreHtml].map((t) => String(t || '').replace(/\s+/g, ' ').trim()).find(Boolean), 300),
     date: ld.date || lireDate(m['article:published_time'] || m['datepublished'] || m['dc.date'] || m['date']),
     canonique: lienCanonique(html, base) || absolu(m['og:url'], base),
     texte,

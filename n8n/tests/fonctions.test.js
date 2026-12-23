@@ -14,6 +14,7 @@ eq(f[1].titre,'Deuxième élément','entités'); eq(f[1].lien,'https://www.exemp
 const atom=`<feed xmlns="http://www.w3.org/2005/Atom"><entry><title type="html">Note &amp; analyse</title><link rel="self" href="https://ex.org/api/1"/><link rel="alternate" type="text/html" href="https://ex.org/notes/1"/><id>urn:uuid:1</id><updated>2026-12-10T10:00:00Z</updated><summary>Résumé</summary></entry></feed>`;
 const a=lireFlux(atom,'https://ex.org/atom.xml'); eq([a[0].titre,a[0].lien,a[0].guid,a[0].extrait],['Note & analyse','https://ex.org/notes/1','urn:uuid:1','Résumé'],'atom');
 const plan=`<urlset xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"><url><loc>https://ex.org/a/1</loc><lastmod>2026-12-14</lastmod><news:news><news:title>Titre news</news:title></news:news></url><url><loc>https://ex.org/a/2</loc></url></urlset>`;
+eq(extrairePage('<meta property="og:title" content="'+' '.repeat(290)+'Avis sur un projet de loi\n  numérique"><main><p>x</p></main>','https://ex.org/a',500).titre,'Avis sur un projet de loi numérique','titre précédé d\'espaces');
 const p=lirePlan(plan,'https://ex.org/sitemap.xml'); eq(p.estIndex,false,'urlset'); eq(p.entrees.map(e=>[e.lien,e.titre]),[['https://ex.org/a/1','Titre news'],['https://ex.org/a/2','']],'plan');
 const idx=lirePlan(`<sitemapindex><sitemap><loc>https://ex.org/s1.xml</loc><lastmod>2026-11-01</lastmod></sitemap><sitemap><loc>https://ex.org/s2.xml</loc><lastmod>2026-12-01</lastmod></sitemap></sitemapindex>`,'https://ex.org/');
 eq(idx.estIndex,true,'index'); eq(idx.entrees.length,2,'index entrees');

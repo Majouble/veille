@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.17 (23/12/2026)**, pour le modèle de données v0.4.8.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.17 (23/12/2026)**, pour le modèle de données v0.4.9.
 
 ### Contenu
 
@@ -76,7 +76,7 @@ accès complet au document, puis suivre les onglets.
 
 | Onglet | Ce qu'il fait |
 | --- | --- |
-| Installation | Plan d'installation comparé au modèle v0.4.8 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
+| Installation | Plan d'installation comparé au modèle v0.4.9 (`schema.js`) : tables et colonnes manquantes (formules, formules d'initialisation, déclencheurs, listes de choix), noms affichés dans les références, clés de Config par défaut. Crée la page « Liseuse » et la page « Administration » protégée. Rien n'est renommé ni supprimé ; une colonne d'un autre type est signalée. |
 | Accès | Les 72 règles des spécifications et l'attribut « Agent », mémo « Veille — … » ; sauvegarde préalable dans Config (clé `acces`) et restauration. |
 | Équipe et contrôles | Crée les lignes Utilisateurs manquantes ; contrôles des données de démarrage (source sans axe, site en double, axe sans suppléant actif…). |
 | Réglages | Les 19 clés de Config, format vérifié avant l'enregistrement ; publics et natures mettent à jour les listes de choix. |
@@ -95,7 +95,8 @@ Tests : `node tests/administration.test.js` (28 vérifications sur un faux docum
 | `n8n/W2_Decouverte_des_sources.json` | W2 · Découverte des sources : trouve seul le mode de collecte d'une source active (flux déclaré, adresse courante de flux, plan du site, motif de lien, sinon suivi à la main) |
 | `n8n/code/` | Le code des nœuds Code, lisible hors de n8n (`outils.js`, `lecture.js`, `extraction.js`, `matiere.js` sont recopiés dans les nœuds qui en ont besoin) |
 | `n8n/construire.py` | Reconstruit les fichiers JSON à partir de `n8n/code/` |
-| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (36), simulation des nœuds Code de W1 et W1a (58), de W1b (35) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
+| `n8n/W1c_Lecture_des_lettres.json` | W1c · Lecture des lettres : lettres d'information reçues dans la boîte de veille (IMAP), source reconnue à `Adresse_expediteur`, articles relevés par Albert, vraies adresses retrouvées derrière les compteurs de clics, puis même suite que W1. Sans Albert, une fiche par lettre |
+| `n8n/tests/` | Adresses web (67 vérifications), fonctions de lecture (36), simulation des nœuds Code de W1 et W1a (58), de W1b (35), de W1c (21) et de W2 sur huit sites fictifs (14), dans un contexte isolé comme celui de n8n (`bac.js`). `sources-reelles.js` montre ce qui est lu d'une vraie source |
 
 Installation : importer W1a puis W1, créer l'identifiant « Grist veille » (Header Auth, `Authorization: Bearer <clé>`),
 renseigner le nœud « Réglages », brancher le webhook Grist sur `Fiches_veille.A_traiter`. Le détail est dans les
@@ -108,6 +109,6 @@ W1b tourne tous les quarts d'heure de 7 h à 21 h. Il lui faut un second identif
 W2 tourne toutes les 15 minutes de 7 h à 20 h, et sur webhook : dans Grist, un webhook sur la table Sources, colonne
 « prête » `A_decouvrir`, vers l'adresse du nœud « Source à découvrir (Grist) ». Renseigner aussi son nœud « Réglages ».
 
-Après une modification de `n8n/code/` : `python3 n8n/construire.py [W1] [W1b] [W2]`, puis les tests. La reconstruction tire de nouveaux
+Après une modification de `n8n/code/` : `python3 n8n/construire.py [W1] [W1b] [W1c] [W2]`, puis les tests. La reconstruction tire de nouveaux
 identifiants de nœuds et un nouveau chemin de webhook : réimporter les deux workflows et mettre à jour l'adresse du
 webhook dans Grist.

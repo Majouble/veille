@@ -1,5 +1,16 @@
 # Journal des versions
 
+## Lettres d'information reçues par mail : W1c, administration 0.1.0-alpha.11, modèle 0.4.9 (23/12/2026)
+
+- Nouveau workflow W1c : lit la boîte de veille (IMAP), reconnaît la source à l'adresse de l'expéditeur (`Sources.Adresse_expediteur` :
+  une ou plusieurs adresses, ou `@domaine.fr`), et crée une fiche par article annoncé.
+- Albert reçoit la lettre avec des liens numérotés, jamais leurs adresses. Un numéro inconnu, un titre ou un extrait absent de la lettre
+  sont écartés. Les liens de désinscription, de réseaux sociaux et du réseau interne n'ont pas de numéro : ils ne sont jamais ouverts.
+- Sans Albert, ou si la lettre n'annonce aucun article, la lettre entière devient une fiche.
+- Consigne réglable sans réimport : clé `lettres` de `veille.consignes_albert`. Chaque demande est tracée dans Demandes_IA
+  (type « Découpage de lettre », ajouté au modèle).
+- `trier.js` est commun à W1 et W1c ; W1 se comporte comme avant, inutile de le réimporter.
+
 ## Pages de la Cour des comptes : W1a et liseuse 0.1.0-alpha.17 (23/12/2026)
 
 - Correction, W1a : le corps des pages de la Cour des comptes était retiré, car le nom de son bloc (`shareSelected`) contient « share »,

@@ -1,13 +1,15 @@
 import json, uuid, pathlib, sys
-# python3 construire.py [W1] [W1b] [W2] : les workflows à réécrire (tous par défaut). Chaque réécriture tire de nouveaux
+# python3 construire.py [W1] [W1b] [W1c] [W2] : les workflows à réécrire (tous par défaut). Chaque réécriture tire de nouveaux
 # identifiants et un nouveau chemin de webhook : à réimporter dans n8n.
-CIBLES = set(sys.argv[1:]) or {'W1', 'W1b', 'W2'}
+CIBLES = set(sys.argv[1:]) or {'W1', 'W1b', 'W1c', 'W2'}
 R = pathlib.Path(__file__).resolve().parent
 C = R / 'code'
-MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'matiere', 'decouverte', 'libelles']}
+MOD = {m: (C / f'{m}.js').read_text() for m in ['outils', 'lecture', 'extraction', 'matiere', 'decouverte', 'libelles', 'lettre']}
 
-def code(fichier, modules=(), chaque=False):
+def code(fichier, modules=(), chaque=False, noms=None):
     corps = (C / fichier).read_text()
+    for ancien, nouveau in (noms or {}).items():  # même code, dans un workflow dont les nœuds portent d'autres noms
+        corps = corps.replace(f"$('{ancien}')", f"$('{nouveau}')")
     entete = ''.join(MOD[m] + '\n' for m in modules)
     p = {'jsCode': entete + corps}
     if chaque: p['mode'] = 'runOnceForEachItem'
@@ -276,10 +278,74 @@ for s_, d_, o in [("Une fiche à la fois", "Bilan", 0), ("Une fiche à la fois",
                   ("Enregistrer les propositions", "Fiche traitée", 0), ("Fiche traitée", "Pause", 0), ("Pause", "Une fiche à la fois", 0)]:
     b.lie(s_, d_, o)
 
+# ======================= W1c · Lecture des lettres =======================
+# Les lettres d'information de la boîte de veille : Albert les découpe en articles, puis la suite est celle de W1 (tri, fiches, lecture).
+c = W('W1c · Lecture des lettres')
+RC = "$('Réglages').first().json.reglages"
+COMME_W1 = {'Une source à la fois': 'Une lettre à la fois', 'Lire la vitrine': 'Articles de la lettre'}
+# Version 2 du nœud : tous les mails non lus des sept derniers jours à la publication, puis chaque mail à son arrivée
+c.n("Nouveaux mails", 'n8n-nodes-base.emailReadImap', 2, {'mailbox': 'INBOX', 'postProcessAction': 'read', 'format': 'resolved', 'dataPropertyAttachmentsPrefixName': 'piece_',
+    'options': {'customEmailConfig': "={{ JSON.stringify(['UNSEEN', ['SINCE', $now.minus({ days: 7 }).toFormat('yyyy-MM-dd')]]) }}"}}, [0, 300],
+    credentials={'imap': {'id': '', 'name': 'Boîte de veille'}})
+c.n("Réglages", 'n8n-nodes-base.code', CODEV, code('w1c/reglages.js'), [220, 300])
+p, x = grist('GET', '/tables/Config/records', RC, retry=True)
+c.n("Lire la configuration", 'n8n-nodes-base.httpRequest', HTTPV, p, [440, 300], **x)
+c.n("Configuration", 'n8n-nodes-base.code', CODEV, code('w1/configuration.js', ['outils']), [660, 300])
+p, x = grist('GET', '/tables/Sources/records', RC, retry=True)
+c.n("Lire les sources", 'n8n-nodes-base.httpRequest', HTTPV, p, [880, 300], **x)
+p, x = grist('GET', '/tables/Fiches_veille/records', RC, requete=[('sort', '-Collecte_le'), ('limit', '300')], retry=True)
+c.n("Lire les fiches récentes", 'n8n-nodes-base.httpRequest', HTTPV, p, [1100, 300], **x)
+c.n("Reconnaître la source", 'n8n-nodes-base.code', CODEV, code('w1c/reconnaitre.js', ['outils']), [1320, 300])
+c.n("Lettre d'une source ?", 'n8n-nodes-base.if', IFV, si('={{ $json.retenu }}', 'vrai'), [1540, 300])
+c.n("Mails ignorés", 'n8n-nodes-base.noOp', 1, {}, [1760, 500])
+c.n("Une lettre à la fois", 'n8n-nodes-base.splitInBatches', 3, {'batchSize': 1, 'options': {}}, [1760, 200])
+c.n("Fin des lettres", 'n8n-nodes-base.noOp', 1, {}, [1980, 0])
+c.n("Préparer la lettre", 'n8n-nodes-base.code', CODEV, code('w1c/preparer_decoupage.js', ['outils', 'lecture', 'lettre'], True), [1980, 200])
+c.n("Demander à Albert ?", 'n8n-nodes-base.if', IFV, si('={{ $json.demander }}', 'vrai'), [2200, 200])
+c.n("Découper avec Albert", 'n8n-nodes-base.httpRequest', HTTPV,
+    {'method': 'POST', 'url': '={{ ' + RC + '.albert }}/chat/completions', 'authentication': 'genericCredentialType', 'genericAuthType': 'httpHeaderAuth',
+     'sendBody': True, 'contentType': 'json', 'specifyBody': 'json', 'jsonBody': '={{ JSON.stringify($json.corps) }}', 'options': {'timeout': 240000}},
+    [2420, 100], **dict(TOL, credentials={'httpHeaderAuth': {'id': '', 'name': 'Albert API'}}, retryOnFail=True, maxTries=4, waitBetweenTries=5000))
+c.n("Lire le découpage", 'n8n-nodes-base.code', CODEV, code('w1c/lire_decoupage.js', ['outils', 'lettre'], True), [2640, 200])
+c.n("Vraies adresses à chercher ?", 'n8n-nodes-base.if', IFV, si('={{ $json.suivre }}', 'vrai'), [2860, 200])
+c.n("Liens à suivre", 'n8n-nodes-base.code', CODEV, code('w1c/liens_a_suivre.js'), [3080, 100])
+suivre = site('={{ $json.lien }}', '={{ ' + RC + '.agent_http }}', delai=15000)
+suivre['options']['redirect'] = {'redirect': {'followRedirects': False}}  # on lit seulement l'adresse vers laquelle le lien renvoie
+suivre['options']['response']['response']['neverError'] = True
+suivre['options']['batching'] = {'batch': {'batchSize': 1, 'batchInterval': 500}}
+c.n("Suivre le lien", 'n8n-nodes-base.httpRequest', HTTPV, suivre, [3300, 100], **TOL)
+c.n("Articles de la lettre", 'n8n-nodes-base.code', CODEV, code('w1c/articles_de_la_lettre.js', ['outils', 'lettre']), [3520, 200])
+c.n("Préparer la recherche", 'n8n-nodes-base.code', CODEV, code('w1/preparer_recherche.js', noms=COMME_W1), [3740, 200])
+p, x = grist('GET', '/tables/Liens_vus/records', RC, requete=[('filter', '={{ $json.filtre }}'), ('limit', '={{ $json.limite }}')], retry=True)
+c.n("Chercher dans Liens_vus", 'n8n-nodes-base.httpRequest', HTTPV, p, [3960, 200], **x)
+c.n("Trier", 'n8n-nodes-base.code', CODEV, code('w1/trier.js', ['outils', 'lecture', 'extraction'], noms=COMME_W1), [4180, 200])
+p, x = grist('POST', '/apply', RC, corps='={{ JSON.stringify($json.actions) }}')
+c.n("Créer liens, fiches et journal", 'n8n-nodes-base.httpRequest', HTTPV, p, [4400, 200], **x)
+c.n("Fiches créées", 'n8n-nodes-base.code', CODEV, code('w1/fiches_creees.js', ['outils']), [4620, 200])
+c.n("Rattacher ?", 'n8n-nodes-base.if', IFV, si('={{ $json.actions2.length }}', 'positif'), [4840, 200])
+p, x = grist('POST', '/apply', RC, corps='={{ JSON.stringify($json.actions2) }}')
+c.n("Rattacher les liens aux fiches", 'n8n-nodes-base.httpRequest', HTTPV, p, [5060, 100], **x)
+c.n("Préparer la lecture", 'n8n-nodes-base.code', CODEV, code('w1/preparer_lecture.js', noms=COMME_W1), [5280, 200])
+c.n("Lire les articles ?", 'n8n-nodes-base.if', IFV, si('={{ $json.lire }}', 'vrai'), [5500, 200])
+c.n("Lire les articles (W1a)", 'n8n-nodes-base.executeWorkflow', 1.2, appel('W1a · Lecture des articles'), [5720, 100], alwaysOutputData=True, onError='continueRegularOutput')
+for s_, d_, o in [("Nouveaux mails", "Réglages", 0), ("Réglages", "Lire la configuration", 0), ("Lire la configuration", "Configuration", 0),
+                  ("Configuration", "Lire les sources", 0), ("Lire les sources", "Lire les fiches récentes", 0), ("Lire les fiches récentes", "Reconnaître la source", 0),
+                  ("Reconnaître la source", "Lettre d'une source ?", 0), ("Lettre d'une source ?", "Une lettre à la fois", 0), ("Lettre d'une source ?", "Mails ignorés", 1),
+                  ("Une lettre à la fois", "Fin des lettres", 0), ("Une lettre à la fois", "Préparer la lettre", 1), ("Préparer la lettre", "Demander à Albert ?", 0),
+                  ("Demander à Albert ?", "Découper avec Albert", 0), ("Demander à Albert ?", "Lire le découpage", 1), ("Découper avec Albert", "Lire le découpage", 0),
+                  ("Lire le découpage", "Vraies adresses à chercher ?", 0), ("Vraies adresses à chercher ?", "Liens à suivre", 0), ("Vraies adresses à chercher ?", "Articles de la lettre", 1),
+                  ("Liens à suivre", "Suivre le lien", 0), ("Suivre le lien", "Articles de la lettre", 0), ("Articles de la lettre", "Préparer la recherche", 0),
+                  ("Préparer la recherche", "Chercher dans Liens_vus", 0), ("Chercher dans Liens_vus", "Trier", 0), ("Trier", "Créer liens, fiches et journal", 0),
+                  ("Créer liens, fiches et journal", "Fiches créées", 0), ("Fiches créées", "Rattacher ?", 0), ("Rattacher ?", "Rattacher les liens aux fiches", 0),
+                  ("Rattacher ?", "Préparer la lecture", 1), ("Rattacher les liens aux fiches", "Préparer la lecture", 0), ("Préparer la lecture", "Lire les articles ?", 0),
+                  ("Lire les articles ?", "Lire les articles (W1a)", 0), ("Lire les articles ?", "Une lettre à la fois", 1), ("Lire les articles (W1a)", "Une lettre à la fois", 0)]:
+    c.lie(s_, d_, o)
+
 out = R
 out.mkdir(exist_ok=True)
 if 'W1' in CIBLES: (out / 'W1a_Lecture_des_articles.json').write_text(json.dumps(a.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris', 'callerPolicy': 'workflowsFromSameOwner'}), ensure_ascii=False, indent=2))
 if 'W1' in CIBLES: (out / 'W1_Collecte.json').write_text(json.dumps(w.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
 if 'W1b' in CIBLES: (out / 'W1b_Prequalification_Albert.json').write_text(json.dumps(b.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
+if 'W1c' in CIBLES: (out / 'W1c_Lecture_des_lettres.json').write_text(json.dumps(c.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
 if 'W2' in CIBLES: (out / 'W2_Decouverte_des_sources.json').write_text(json.dumps(d.json({'executionOrder': 'v1', 'timezone': 'Europe/Paris'}), ensure_ascii=False, indent=2))
-print(len(a.nodes), 'nœuds W1a ;', len(w.nodes), 'nœuds W1 ;', len(b.nodes), 'nœuds W1b ;', len(d.nodes), 'nœuds W2')
+print(len(a.nodes), 'nœuds W1a ;', len(w.nodes), 'nœuds W1 ;', len(b.nodes), 'nœuds W1b ;', len(c.nodes), 'nœuds W1c ;', len(d.nodes), 'nœuds W2')

@@ -1,0 +1,57 @@
+// ===== Lettres d'information : texte dont les liens sont numérotés, adresses sûres =====
+const ABONNEMENT = /(d[ée]s-?(inscri|abonn)|unsubscribe|opt-?out)/i;
+const LIEN_DE_SERVICE = /^(mentions l[ée]gales|(politique de |charte de )?confidentialit[ée]|(protection des |vos )?donn[ée]es personnelles|contact(ez-nous)?|se connecter|pr[ée]f[ée]rences.{0,20}|(g[ée]rer|modifier|mettre à jour) (mon|ma|mes|votre|vos|son).{0,40}|(version|voir|lire|consulter|afficher)( la| le| ce| cet| cette)?( version| lettre| newsletter| mail| e-mail| courriel| message)?( en ligne| (dans|sur) (le|votre|un) navigateur)|view.{0,20}browser|(transf[ée]rer|envoyer) (à|cette lettre|ce mail).{0,30})$/i;
+const HOTE_SOCIAL = /(^|\.)(facebook\.com|twitter\.com|x\.com|linkedin\.com|instagram\.com|tiktok\.com|threads\.net|bsky\.app|whatsapp\.com|wa\.me|t\.me)$/;
+// Une lettre peut porter n'importe quelle adresse : seules celles d'un site public sont suivies, jamais une machine du réseau interne
+function adressePublique(lien) {
+  let u;
+  try { u = new Adresse(lien); } catch (e) { return false; }
+  const h = u.hostname.replace(/\.$/, '');
+  return /\.[a-z][a-z0-9-]+$/.test(h) && !/\.(local|localhost|localdomain|internal|intranet|intra|lan|home|corp|test|invalid|arpa)$/.test(h);
+}
+// Lien réécrit par la messagerie (Outlook « Safe Links ») : l'adresse d'origine est dans le paramètre url
+function sansProtection(lien) {
+  try {
+    const u = new Adresse(lien);
+    if (!/(^|\.)safelinks\.protection\.outlook\.com$/.test(u.hostname)) return u.href;
+    const url = u.parametres().find(([nom]) => nom.toLowerCase() === 'url');
+    return url ? new Adresse(url[1]).href : u.href;
+  } catch (e) { return ''; }
+}
+function sansSuivi(lien, suivi) {
+  const u = new Adresse(lien);
+  const gardes = u.parametres().filter(([nom]) => !suivi.some((s) => (s.endsWith('_') ? nom.toLowerCase().startsWith(s) : nom.toLowerCase() === s)));
+  if (gardes.length === u.parametres().length) return u.href;
+  return u.href.split(/[?#]/)[0] + (gardes.length ? '?' + ecrireParametres(gardes) : '') + u.hash;
+}
+// Rend le texte de la lettre, chaque lien utile suivi de « [lien 12] ». Désinscription, réseaux sociaux et version en ligne n'ont
+// pas de numéro : ils ne peuvent donc être ni choisis par Albert, ni ouverts par n8n.
+function lireLettre(html, texte) {
+  const liens = [];
+  const numero = (brut, intitule, avant) => {
+    const lien = sansProtection(decoder(brut));
+    if (!lien || !adressePublique(lien) || LIEN_DE_SERVICE.test(intitule)
+      || (intitule.length <= 60 && ABONNEMENT.test(intitule)) || (intitule.length <= 30 && ABONNEMENT.test(avant)) || ABONNEMENT.test(lien) || HOTE_SOCIAL.test(new Adresse(lien).hostname)) return 0;
+    const connu = liens.find((l) => l.lien === lien);
+    if (connu) { if (intitule.length > connu.intitule.length) connu.intitule = intitule; return connu.n; }
+    liens.push({ n: liens.length + 1, lien, intitule });
+    return liens.length;
+  };
+  const marque = (n) => (n ? ` [lien ${n}] ` : ' ');
+  if (String(html || '').trim()) {
+    const corps = String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(head|script|style|title)\b[\s\S]*?<\/\1>/gi, ' ');
+    const annote = corps.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (tout, attrs, dedans, position) => {
+      const href = attributs(attrs).href || '';
+      const alt = /<img\b[^>]*\balt\s*=\s*("([^"]*)"|'([^']*)')/i.exec(dedans);
+      const intitule = (texteBrut(dedans) || (alt ? decoder(alt[2] || alt[3] || '') : '')).replace(/\s+/g, ' ').trim();
+      const avant = texteBrut(corps.slice(Math.max(0, position - 400), position).replace(/^[^<]*>/, '')).split('\n').pop().slice(-80);
+      return dedans + marque(numero(href, intitule, avant));
+    });
+    return { texte: texteBrut(annote), liens };
+  }
+  const annote = String(texte || '').replace(/<?(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])>?/gi, (tout, lien, position, entier) =>
+    marque(numero(lien, '', entier.slice(Math.max(0, position - 80), position).split('\n').slice(-2).join(' '))));
+  return { texte: annote.replace(/[ \t\r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim(), liens };
+}
+const sansMarques = (t) => String(t ?? '').replace(/ *\[lien \d+\]/g, '').replace(/[ \t]+/g, ' ').trim();
+// ===== fin des lettres =====

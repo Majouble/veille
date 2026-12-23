@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  /* ---------- Noms du modèle v0.4.8 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
+  /* ---------- Noms du modèle v0.4.9 : un renommage dans Grist se reporte ici, et seulement ici ---------- */
   const TABLES = {
     fiches: "Fiches_veille", lectures: "Lectures", utilisateurs: "Utilisateurs", agents: "Agents", axes: "Axes",
     tags: "Tags", sources: "Sources", config: "Config", textes: "Textes", liens: "Liens_vus", demandes: "Demandes_IA",

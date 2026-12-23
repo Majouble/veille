@@ -1,7 +1,7 @@
 /* =====================================================================
    Veille — schéma du document : tables, colonnes, réglages par défaut et règles d'accès
    ---------------------------------------------------------------------
-   Modèle de données v0.4.8 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
+   Modèle de données v0.4.9 (« Modèle Grist de la veille ») et spécifications fonctionnelles (sections « Règles
    d'accès » et « Réglages de Config »). Le plan d'installation et l'onglet Accès de l'administration lisent ce
    fichier ; une évolution du modèle se fait ici.
    Colonne : { id, type, formule? (colonne formule), initiale? (formule d'initialisation), declencheur? (colonne dont
@@ -13,7 +13,7 @@
 (function (racine) {
   "use strict";
 
-  const VERSION_MODELE = "0.4.8";
+  const VERSION_MODELE = "0.4.9";
 
   // Sources.Lecture et Sources.Lecture_detail : les vingt dernières fiches collectées, hors celles que n8n est encore en train de lire
   const FICHES_RECENTES = `if not $Active or not $Mode_collecte or $Mode_collecte in ("Manuel", "Lettre d'information"):
@@ -217,7 +217,7 @@ return detail + (" ; même contenu : %d fiches" % repete if repete >= 3 else "")
       {"id": "Bureau", "type": "Text", "formule": "$Agent.Bureau"},
     ] },
     { id: "Demandes_IA", colonnes: [
-      {"id": "Type", "type": "Choice", "choix": ["Préqualification", "Premier jet"]},
+      {"id": "Type", "type": "Choice", "choix": ["Préqualification", "Découpage de lettre", "Premier jet"]},
       {"id": "Fiche", "type": "Ref:Fiches_veille"},
       {"id": "Production", "type": "Ref:Productions"},
       {"id": "Demandee_par", "type": "Ref:Agents", "initiale": "Agents.lookupOne(Email=user.Email)"},

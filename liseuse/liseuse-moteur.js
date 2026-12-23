@@ -44,6 +44,7 @@
     usages: ["Newsletter", "Formation", "Proposé au fonds"],
     interets: ["1 Faible", "2 Moyen", "3 Fort"],
     droits: ["Licence ouverte", "Citation courte seulement", "Droits réservés", "À vérifier"],
+    typesMedia: ["Article", "Rapport", "Texte officiel", "Vidéo", "Podcast", "Données", "Publication sur un réseau social"],
     diffusions: ["Public", "Interne sous-direction", "Interne bureau"],
     motifsRejet: ["Doublon", "Hors périmètre", "Peu fiable", "Sans intérêt"],
     periodes: [{ jours: 7, libelle: "7 derniers jours" }, { jours: 30, libelle: "30 derniers jours" },
@@ -291,11 +292,22 @@
   // RG-19 : le texte intégral s'affiche selon veille.texte_integral
   // Texte récupéré sur une page : sans les puces vides ni les liens de partage qui l'entourent
   const LIEN_DE_PARTAGE = /^(envoyer (à un ami|par (mail|e-mail|courriel))|partager( (cette page|cet article|l['’]article|la page))?( (sur|par|via) .{1,30})?|imprimer( (la|cette) page| l['’]article)?|copier le lien)$/i;
+  // Phrase coupée par la mise en forme : la ligne reprend par une minuscule, ou la précédente finit sur une virgule, un mot de liaison ou dans une parenthèse (même règle dans n8n/code/lettre.js)
+  const MOT_DE_LIAISON = /(^|[\s’'])(les?|la|une?|des?|du|aux?|à|en|et|ou|sur|par|pour|dans|que|qui|avec|ce|cette|son|sa|ses)$/i;
+  function recoller(texte) {
+    const lignes = [];
+    for (const ligne of texte.split("\n")) {
+      const avant = (lignes[lignes.length - 1] || "").trimEnd(), suite = ligne.trim();
+      const coupee = avant && suite && !/^[-–•*] /.test(suite) && (/([,(-]|\([^()]{0,200})$/.test(avant) || MOT_DE_LIAISON.test(avant) || (/^[\p{Ll}(]/u.test(suite) && !/[.!?;:]$/.test(avant)));
+      if (coupee) lignes[lignes.length - 1] = avant + (/(\(|\p{L}-)$/u.test(avant) ? "" : " ") + suite; else lignes.push(ligne);
+    }
+    return lignes.join("\n");
+  }
   function nettoyerTexte(texte) {
-    return String(texte || "").split("\n").filter((l) => {
+    return recoller(String(texte || "").split("\n").filter((l) => {
       const nu = l.replace(/^[\s\-–•·*|]+/, "").trim();
       return !l.trim() || (nu && !LIEN_DE_PARTAGE.test(nu));
-    }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    }).join("\n").replace(/\n{3,}/g, "\n\n").trim());
   }
   // Synthèse de presse (W1c) : la liste des articles cités suit le texte du sujet, une ligne « - nom : adresse » par article
   const TITRE_CITES = "Articles cités :"; // le même dans n8n/code/lettre.js
@@ -303,6 +315,14 @@
     const [avant, liste = ""] = String(texte || "").split(new RegExp("(?:^|\\n)" + TITRE_CITES + "\\n"));
     const cites = liste.split("\n").map((l) => /^- (.+) : (https?:\/\/\S+)$/.exec(l.trim())).filter(Boolean).map(([, nom, lien]) => ({ nom, lien }));
     return cites.length ? { texte: avant.trim(), cites } : { texte: String(texte || ""), cites: [] };
+  }
+  const avecCites = (texte, cites) => [texte.trim(), cites.length ? TITRE_CITES + "\n" + cites.map((c) => `- ${c.nom} : ${c.lien}`).join("\n") : ""].filter(Boolean).join("\n\n");
+  // Saisie de la liste des articles cités : une ligne « nom : adresse » ; rend la première ligne illisible, s'il y en a une
+  function lireCites(saisie) {
+    const lignes = String(saisie || "").split("\n").map((l) => l.replace(/^\s*-\s*/, "").trim()).filter(Boolean);
+    const lus = lignes.map((l) => /^(.*?)\s*:?\s*(https?:\/\/\S+)$/.exec(l));
+    const rang = lus.findIndex((m) => !m);
+    return { erreur: rang < 0 ? "" : lignes[rang], cites: lus.filter(Boolean).map(([, nom, lien]) => ({ nom: nom || lien.split("/")[2], lien })) };
   }
   // À défaut de résumé et d'extrait : les premiers vrais paragraphes du texte (ni titre, ni date, ni légende)
   function debutDuTexte(texte, max = 700) {
@@ -397,6 +417,9 @@
     return [ligneTexte ? ["UpdateRecord", TABLES.textes, ligneTexte, champs] : ["AddRecord", TABLES.textes, null, { Fiche: fiche.id, ...champs }],
       ...(preparerIa ? [actionDemanderIa(fiche.id)] : [])];
   }
+  // Correction d'une rubrique au crayon : { titre, datePublication, typeMedia, extrait, resume, commentaire }, sans toucher au statut
+  const actionCorrection = (ficheId, champs) => ["UpdateRecord", TABLES.fiches, ficheId, Object.fromEntries(Object.entries(champs).map(([cle, v]) => [F[cle], v]))];
+  const actionCorrectionTexte = (ligneTexte, texte) => ["UpdateRecord", TABLES.textes, ligneTexte, { Texte: texte, Origine: "Agent" }];
   // demander confirmation : la qualification déjà saisie est gardée, pour que le référent n'ait qu'à la relire ; statut inchangé
   const actionConfirmation = (ficheId, q, question) => ["UpdateRecord", TABLES.fiches, ficheId,
     { ...champsQualification(q), [F.confirmationDemandee]: true, [F.questionConfirmation]: String(question || "").trim() }];
@@ -416,6 +439,7 @@
     fichesAffichees, blocs, actionGarder, actionEcarter, texteAffichable, nettoyerTexte, articlesCites, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
     trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, pageARelire, actionRedemanderIa, actionsTexteFourni,
+    avecCites, lireCites, actionCorrection, actionCorrectionTexte,
   };
   racine.LiseuseMoteur = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

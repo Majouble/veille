@@ -14,6 +14,8 @@ function texteBrut(html) {
   let t = String(html ?? '');
   t = t.replace(/<!--[\s\S]*?-->/g, ' ');
   t = t.replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, ' ');
+  // Dans du HTML, un retour à la ligne de la source n'est qu'une espace : seules les balises coupent le texte (sauf <pre>)
+  if (/<(p|br|div|li|td|h[1-6])\b/i.test(t)) t = t.split(/(<pre\b[\s\S]*?<\/pre>)/i).map((m, i) => (i % 2 ? m : m.replace(/[\r\n]+/g, ' '))).join('');
   t = t.replace(/<br\s*\/?>/gi, '\n').replace(/<li\b[^>]*>/gi, '\n- ');
   t = t.replace(/<\/(p|div|li|h[1-6]|tr|section|article|blockquote|pre|ul|ol|table|figure|figcaption)>/gi, '\n');
   t = t.replace(/<[^>]+>/g, ' ');

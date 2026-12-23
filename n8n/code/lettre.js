@@ -24,6 +24,17 @@ function sansSuivi(lien, suivi) {
   if (gardes.length === u.parametres().length) return u.href;
   return u.href.split(/[?#]/)[0] + (gardes.length ? '?' + ecrireParametres(gardes) : '') + u.hash;
 }
+// Phrase coupée par la mise en forme : la ligne reprend par une minuscule, ou la précédente finit sur une virgule, un mot de liaison ou dans une parenthèse (même règle dans liseuse/liseuse-moteur.js)
+const MOT_DE_LIAISON = /(^|[\s’'])(les?|la|une?|des?|du|aux?|à|en|et|ou|sur|par|pour|dans|que|qui|avec|ce|cette|son|sa|ses)$/i;
+function recoller(texte) {
+  const lignes = [];
+  for (const ligne of texte.split('\n')) {
+    const avant = (lignes[lignes.length - 1] || '').trimEnd(), suite = ligne.trim();
+    const coupee = avant && suite && !/^[-–•*] /.test(suite) && (/([,(-]|\([^()]{0,200})$/.test(avant) || MOT_DE_LIAISON.test(avant) || (/^[\p{Ll}(]/u.test(suite) && !/[.!?;:]$/.test(avant)));
+    if (coupee) lignes[lignes.length - 1] = avant + (/(\(|\p{L}-)$/u.test(avant) ? '' : ' ') + suite; else lignes.push(ligne);
+  }
+  return lignes.join('\n');
+}
 // Rend le texte de la lettre, chaque lien utile suivi de « [lien 12] ». Désinscription, réseaux sociaux et version en ligne n'ont
 // pas de numéro : ils ne peuvent donc être ni choisis par Albert, ni ouverts par n8n.
 function lireLettre(html, texte) {
@@ -39,7 +50,9 @@ function lireLettre(html, texte) {
   };
   const marque = (n) => (n ? ` [lien ${n}] ` : ' ');
   if (String(html || '').trim()) {
-    const corps = String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(head|script|style|title)\b[\s\S]*?<\/\1>/gi, ' ');
+    const corps = String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(head|script|style|title)\b[\s\S]*?<\/\1>/gi, ' ')
+      // la mise en forme coupe parfois un mot : « <b>Vous</b><b>NousIls</b> »
+      .replace(/<\/?(b|i|u|em|strong|span|font|sup|sub|o:p)\b[^>]*>/gi, '');
     const annote = corps.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (tout, attrs, dedans, position) => {
       const href = attributs(attrs).href || '';
       const alt = /<img\b[^>]*\balt\s*=\s*("([^"]*)"|'([^']*)')/i.exec(dedans);
@@ -47,11 +60,11 @@ function lireLettre(html, texte) {
       const avant = texteBrut(corps.slice(Math.max(0, position - 400), position).replace(/^[^<]*>/, '')).split('\n').pop().slice(-80);
       return dedans + marque(numero(href, intitule, avant));
     });
-    return { texte: texteBrut(annote), liens };
+    return { texte: recoller(texteBrut(annote)), liens };
   }
   const annote = String(texte || '').replace(/<?(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])>?/gi, (tout, lien, position, entier) =>
     marque(numero(lien, '', entier.slice(Math.max(0, position - 80), position).split('\n').slice(-2).join(' '))));
-  return { texte: annote.replace(/[ \t\r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim(), liens };
+  return { texte: recoller(annote.replace(/[ \t\r]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim()), liens };
 }
 const sansMarques = (t) => String(t ?? '').replace(/ *\[lien \d+\]/g, '').replace(/[ \t]+/g, ' ').trim();
 // Lignes choisies par Albert. Attendu : [[3, 12], [40, 40]] ; acceptés aussi : [3, 4, 5], "3-12, 40", ["§3-§12"], [{"debut": 3, "fin": 12}]

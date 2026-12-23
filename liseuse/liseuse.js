@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.19 (23/12/2026)";
+  const VERSION = "0.1.0-alpha.20 (23/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -29,6 +29,7 @@
     affichees: [], // fiches du fil, dans l'ordre
     nbAffichees: 0, // combien sont déjà dans la page (défilement continu)
     ouverte: 0, // fiche ouverte
+    editions: new Set(), // rubriques ouvertes au crayon : la fiche n'est pas redessinée non plus
     saisie: false, // une saisie est en cours dans la fiche ouverte : ne pas la redessiner
     jeton: null, // { token, baseUrl, le }
     minuteur: null,
@@ -115,7 +116,7 @@
     rendreOnglets();
     rendreFil(false);
     const ouverte = etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte);
-    if (ouverte && !etatLiseuse.saisie) rendreDetail(ouverte);
+    if (ouverte && !etatLiseuse.saisie && !etatLiseuse.editions.size) rendreDetail(ouverte);
   }
   function planifierRechargement(delai = 800) {
     clearTimeout(etatLiseuse.minuteur);
@@ -371,6 +372,7 @@
     if (!f || f.statut === S.rejete) return message("Cette fiche n'est pas visible dans la liseuse (rejetée, ou réservée à un autre bureau).", true);
     etatLiseuse.ouverte = id;
     etatLiseuse.saisie = false;
+    etatLiseuse.editions.clear();
     etatLiseuse.reprise = 0;
     document.querySelectorAll(".carte.ouverte, .ligne.ouverte").forEach((c) => c.classList.remove("ouverte"));
     const ligne = document.querySelector(`.ligne [data-fiche="${id}"]`);
@@ -387,6 +389,7 @@
   function fermer() {
     etatLiseuse.ouverte = 0;
     etatLiseuse.saisie = false;
+    etatLiseuse.editions.clear();
     $("detail").hidden = true;
     document.querySelectorAll(".carte.ouverte, .ligne.ouverte").forEach((c) => c.classList.remove("ouverte"));
   }
@@ -406,8 +409,7 @@
       <header class="tete-fiche ${classeAxe(f)}">
         <button type="button" class="retour secondaire" data-geste="fermer">← Retour au fil</button>
         ${pucesFiche(f)}
-        <h2>${esc(f.titre)}</h2>
-        <p class="meta">${esc([f.source ? f.source.nom : "Hors source suivie", f.typeMedia, dateFiche(f), f.voie ? "entrée : " + f.voie : ""].filter(Boolean).join(" · "))}</p>
+        <div data-rubrique="titre">${RUBRIQUES.titre.vue(f)}</div>
       </header>
       <div class="actions barre-fiche">
         ${d.qualifier ? `<button type="button" class="vers-qualification" data-geste="aller-qualification">${retenue ? "Voir la qualification" : "Qualifier"} ↓</button>` : ""}
@@ -417,13 +419,14 @@
       </div>
       <div class="corps">
           ${f.pourquoi ? `<section class="encart pourquoi"><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
-          ${essentielHtml(f)}
-          <section class="encart cites" id="articles-cites" hidden></section>
-          ${retenue && f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste</h3><p>${esc(f.commentaire)}</p></section>` : ""}
+          <div data-rubrique="essentiel">${RUBRIQUES.essentiel.vue(f)}</div>
+          <div data-rubrique="extrait">${RUBRIQUES.extrait.vue(f)}</div>
+          <div data-rubrique="cites"></div>
+          <div data-rubrique="commentaire">${RUBRIQUES.commentaire.vue(f)}</div>
           ${retenue && f.libellesTags.length ? `<p class="meta">Tags : ${esc(f.libellesTags.join(", "))}</p>` : ""}
           ${retenue && f.publics.length ? `<p class="meta">Publics : ${esc(f.publics.join(", "))}</p>` : ""}
           <section><p class="meta" id="etat-texte"></p>
-            <details id="texte-complet"${etatLiseuse.texteDeplie === f.id ? " open" : ""} hidden><summary>${["Flux", "Lettre"].includes(f.origineTexte) ? "Texte fourni par la source, la page n'a pas été lue" : "Texte complet récupéré, sans sa mise en page"}</summary><div class="texte" id="texte-integral"></div></details>
+            <details id="texte-complet"${etatLiseuse.texteDeplie === f.id ? " open" : ""} hidden><summary>${["Flux", "Lettre"].includes(f.origineTexte) ? "Texte fourni par la source, la page n'a pas été lue" : "Texte complet récupéré, sans sa mise en page"}</summary><div class="texte" id="texte-integral" data-rubrique="texte"></div></details>
             ${d.relancer ? '<button type="button" class="lien" data-geste="relancer">Récupérer à nouveau le texte</button>' : ""}
             ${d.fournirTexte ? texteFourniHtml(f) : ""}</section>
           <section class="encart note"><h3>Ma note personnelle</h3>
@@ -521,23 +524,113 @@
 
   // L'essentiel, au centre de la fiche : le résumé de l'équipe, sinon la synthèse d'Albert, sinon l'extrait reçu, sinon le début du texte (rempli par afficherTexte)
   function essentielHtml(f) {
-    if (f.resume) return `<section class="encart resume essentiel"><h3>Résumé</h3>${paragraphes(f.resume)}</section>`;
-    const extrait = f.extrait ? paragraphes(M.nettoyerTexte(f.extrait)) : "";
-    if (f.ia && f.ia.resume) return `<section class="encart ia essentiel"><h3>Synthèse proposée par Albert, à vérifier</h3>${paragraphes(f.ia.resume)}
-      ${RESERVES[f.ia.base] ? `<p class="reserve">${RESERVES[f.ia.base]}</p>` : ""}</section>
-      ${extrait ? `<details class="repli"><summary>Extrait fourni par la source</summary><div class="texte">${extrait}</div></details>` : ""}`;
-    if (extrait) return `<section class="encart extrait essentiel"><h3>Extrait</h3>${extrait}</section>`;
+    if (f.resume) return `<section class="encart resume essentiel"><h3>Résumé ${crayon("essentiel", "le résumé", f)}</h3>${paragraphes(f.resume)}</section>`;
+    if (f.ia && f.ia.resume) return `<section class="encart ia essentiel"><h3>Synthèse proposée par Albert, à vérifier ${crayon("essentiel", "cette synthèse", f)}</h3>${paragraphes(f.ia.resume)}
+      ${RESERVES[f.ia.base] ? `<p class="reserve">${RESERVES[f.ia.base]}</p>` : ""}</section>`;
+    if (f.extrait) return `<section class="encart extrait essentiel"><h3>Extrait ${crayon("essentiel", "l'extrait", f)}</h3>${paragraphes(M.nettoyerTexte(f.extrait))}</section>`;
     return '<section class="encart extrait essentiel" id="debut-texte" hidden><h3>Début du texte</h3><div></div></section>';
   }
+  // Sous la synthèse d'Albert, l'extrait reçu reste consultable
+  const extraitHtml = (f) => (!f.resume && f.ia && f.ia.resume && f.extrait
+    ? `<details class="repli"><summary>Extrait fourni par la source</summary><div class="texte">${crayon("extrait", "l'extrait", f)}${paragraphes(M.nettoyerTexte(f.extrait))}</div></details>` : "");
+
+  /* ---------- Correction d'une rubrique, au crayon ---------- */
+  const CRAYON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M11.7 1.3a1 1 0 0 1 1.4 0l1.6 1.6a1 1 0 0 1 0 1.4L5.6 13.4 1.5 14.5l1.1-4.1zM10.6 3.8 4 10.4l-.5 2.1 2.1-.5 6.6-6.6z"/></svg>';
+  const surTexte = (rubrique) => ["cites", "texte"].includes(rubrique);
+  function crayon(rubrique, objet, f) {
+    const d = M.droits(etatLiseuse.modele.utilisateur, f);
+    return (surTexte(rubrique) ? d.fournirTexte : d.qualifier) ? `<button type="button" class="crayon" data-geste="corriger" data-corrige="${rubrique}" title="Corriger ${objet}" aria-label="Corriger ${objet}">${CRAYON}</button>` : "";
+  }
+  const zoneSaisie = (texte, libelle, max = 18) => `<textarea data-saisie="texte" aria-label="${libelle}" rows="${Math.min(max, Math.max(4, Math.ceil(texte.length / 75) + texte.split("\n").length))}">${esc(texte)}</textarea>`;
+  const valeur = (zone, nom) => zone.querySelector(`[data-saisie="${nom}"]`).value.trim();
+  const texteCharge = (f) => (etatLiseuse.texte && etatLiseuse.texte.id === f.id ? M.articlesCites(etatLiseuse.texte.brut) : { texte: "", cites: [] });
+  // La synthèse d'Albert n'est jamais modifiée : corrigée, elle devient le résumé de l'équipe
+  const champEssentiel = (f) => (f.resume || (f.ia && f.ia.resume) ? "resume" : "extrait");
+  // Chaque rubrique : ce qu'on lit (vue), ce qu'on corrige (saisie), et ce qu'on enregistre (lire : champs de la fiche, ou texte complet)
+  const RUBRIQUES = {
+    titre: {
+      vue: (f) => `<h2>${esc(f.titre)} ${crayon("titre", "le titre, la date ou le type", f)}</h2>
+        <p class="meta">${esc([f.source ? f.source.nom : "Hors source suivie", f.typeMedia, dateFiche(f), f.voie ? "entrée : " + f.voie : ""].filter(Boolean).join(" · "))}</p>`,
+      saisie: (f) => `<label class="champ"><span>Titre</span><input data-saisie="titre" value="${esc(f.titre)}"></label>
+        <div class="grille"><label class="champ"><span>Date de publication</span><input type="date" data-saisie="date" value="${f.datePublication ? new Date(f.datePublication * 1000).toISOString().slice(0, 10) : ""}"></label>
+        <label class="champ"><span>Type de document</span><select data-saisie="type">${options(M.VALEURS.typesMedia.map((t) => [t, t]), f.typeMedia, "—")}</select></label></div>`,
+      lire: (z) => { const date = valeur(z, "date"); return valeur(z, "titre") ? { champs: { titre: valeur(z, "titre"), datePublication: date ? Date.parse(date + "T00:00:00Z") / 1000 : null, typeMedia: valeur(z, "type") } } : { erreur: "Le titre ne peut pas être vide." }; },
+    },
+    essentiel: {
+      vue: (f) => essentielHtml(f),
+      saisie: (f) => (champEssentiel(f) === "extrait" ? zoneSaisie(M.nettoyerTexte(f.extrait), "Extrait") : zoneSaisie(f.resume || f.ia.resume, "Résumé")
+        + (f.resume ? "" : '<p class="meta">Votre version deviendra le résumé de la fiche. La proposition d\'Albert reste conservée à part.</p>')),
+      lire: (z, f) => ({ champs: { [champEssentiel(f)]: valeur(z, "texte") } }),
+    },
+    extrait: { vue: extraitHtml, saisie: (f) => zoneSaisie(M.nettoyerTexte(f.extrait), "Extrait"), lire: (z) => ({ champs: { extrait: valeur(z, "texte") } }) },
+    commentaire: {
+      vue: (f) => (f.statut !== S.aQualifier && f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste ${crayon("commentaire", "le commentaire", f)}</h3>${paragraphes(f.commentaire)}</section>` : ""),
+      saisie: (f) => zoneSaisie(f.commentaire, "Commentaire d'analyste"), lire: (z) => ({ champs: { commentaire: valeur(z, "texte") } }),
+    },
+    cites: {
+      vue: (f) => { const { cites } = texteCharge(f); return cites.length ? `<section class="encart cites" id="articles-cites"><h3>Articles cités (${cites.length}) ${crayon("cites", "les articles cités", f)}</h3><ul>${cites.map((c) => `<li><a href="${esc(c.lien)}" target="_blank" rel="noopener noreferrer">${esc(c.nom)} ↗</a></li>`).join("")}</ul></section>` : ""; },
+      saisie: (f) => '<p class="meta">Un article par ligne : nom du média, deux-points, adresse.</p>' + zoneSaisie(texteCharge(f).cites.map((c) => `${c.nom} : ${c.lien}`).join("\n"), "Articles cités"),
+      lire: (z, f) => { const { erreur, cites } = M.lireCites(valeur(z, "texte")); return erreur ? { erreur: `Adresse manquante ou illisible : « ${erreur.slice(0, 80)} »` } : { brut: M.avecCites(texteCharge(f).texte, cites) }; },
+    },
+    texte: {
+      vue: (f) => { const t = etatLiseuse.texte; return `<p class="meta">${esc((t && t.origine) || "")} ${crayon("texte", "le texte complet", f)}</p>` + paragraphes(M.nettoyerTexte(texteCharge(f).texte)); },
+      saisie: (f) => zoneSaisie(M.nettoyerTexte(texteCharge(f).texte), "Texte complet", 24),
+      lire: (z, f) => (valeur(z, "texte") ? { brut: M.avecCites(valeur(z, "texte"), texteCharge(f).cites) } : { erreur: "Le texte ne peut pas être vide." }),
+    },
+  };
+  const zoneRubrique = (nom) => document.querySelector(`#detail [data-rubrique="${nom}"]`);
+  const montrerRubrique = (nom, f) => { if (zoneRubrique(nom) && !etatLiseuse.editions.has(nom)) zoneRubrique(nom).innerHTML = RUBRIQUES[nom].vue(f); };
+  function corriger(nom, f) {
+    etatLiseuse.editions.add(nom);
+    const zone = zoneRubrique(nom);
+    zone.innerHTML = `<div class="correction">${RUBRIQUES[nom].saisie(f)}<div class="actions"><button type="button" class="principal" data-geste="enregistrer-correction" data-corrige="${nom}">Enregistrer</button>
+      <button type="button" class="secondaire" data-geste="annuler-correction" data-corrige="${nom}">Annuler</button></div></div>`;
+    zone.querySelector("[data-saisie]").focus();
+  }
+  function annulerCorrection(nom, f) {
+    etatLiseuse.editions.delete(nom);
+    montrerRubrique(nom, f);
+    const bouton = zoneRubrique(nom).querySelector(".crayon");
+    if (bouton) bouton.focus();
+  }
+  async function enregistrerCorrection(nom, f, bouton) {
+    const { erreur, champs, brut } = RUBRIQUES[nom].lire(zoneRubrique(nom), f);
+    if (erreur) return message(erreur, true);
+    let action;
+    if (brut === undefined) action = M.actionCorrection(f.id, champs);
+    else {
+      const max = etatLiseuse.modele.config.extraction.plafond_caracteres;
+      if (brut.length > max) return message(`Texte trop long : ${max.toLocaleString("fr-FR")} caractères au plus.`, true);
+      try {
+        const ligne = (await lireEnregistrements(M.TABLES.textes, { Fiche: [f.id] }))[0];
+        if (!ligne) return message("Texte introuvable : rien n'a été enregistré.", true);
+        action = M.actionCorrectionTexte(ligne.id, brut);
+      } catch (e) { console.error(e); return message("Lecture de l'ancien texte impossible : rien n'a été enregistré.", true); }
+    }
+    bouton.disabled = true;
+    if (!(await ecrire([action], "Correction enregistrée."))) { bouton.disabled = false; return; }
+    if (etatLiseuse.ouverte !== f.id) return;
+    // la qualification en cours de saisie n'est pas perdue : seuls les champs corrigés y sont reportés, si l'agent n'y a pas écrit autre chose
+    for (const cle of ["resume", "commentaire"]) {
+      const q = champs && cle in champs && $("q-" + cle);
+      if (q && ["", f[cle], cle === "resume" && f.ia ? f.ia.resume : ""].includes(q.value.trim())) q.value = champs[cle];
+    }
+    if (champs && "resume" in champs && !f.resume && f.ia) etatLiseuse.reprise = f.id; // synthèse d'Albert corrigée : reprise, pas refusée
+    if (champs) Object.assign(f, champs);
+    else etatLiseuse.texte = { ...etatLiseuse.texte, brut, origine: ORIGINES.Agent };
+    etatLiseuse.editions.delete(nom);
+    Object.keys(RUBRIQUES).forEach((r) => { if (surTexte(r) === (brut !== undefined)) montrerRubrique(r, f); });
+  }
+  const ORIGINES = { Page: "Lu sur la page de l'article", Flux: "Fourni par le flux de la source", Lettre: "Tiré de la lettre d'information", Agent: "Fourni ou corrigé par un agent" };
+
   async function afficherTexte(f) {
     const ouverte = () => etatLiseuse.ouverte === f.id && $("texte-complet");
     const etat = (raison) => { if (ouverte()) $("etat-texte").textContent = raison; };
-    const montrer = ({ brut, origine }) => {
+    const montrer = ({ brut }) => {
       if (!ouverte()) return;
-      const { texte, cites } = M.articlesCites(brut);
-      $("articles-cites").innerHTML = `<h3>Articles cités (${cites.length})</h3><ul>${cites.map((c) => `<li><a href="${esc(c.lien)}" target="_blank" rel="noopener noreferrer">${esc(c.nom)} ↗</a></li>`).join("")}</ul>`;
-      $("articles-cites").hidden = !cites.length;
-      $("texte-integral").innerHTML = (origine ? `<p class="meta">${esc(origine)}</p>` : "") + paragraphes(M.nettoyerTexte(texte));
+      const { texte } = M.articlesCites(brut);
+      montrerRubrique("cites", f);
+      montrerRubrique("texte", f);
       $("texte-complet").hidden = false;
       $("etat-texte").textContent = "";
       const debut = $("debut-texte") && M.debutDuTexte(texte);
@@ -555,8 +648,8 @@
       const enregistrements = await lireEnregistrements(M.TABLES.textes, { Fiche: [f.id] });
       const t = enregistrements[0] && enregistrements[0].fields;
       if (!t || !t.Texte) return etat("Texte indisponible.");
-      const origine = { Page: "Lu sur la page de l'article", Flux: "Fourni par le flux de la source", Lettre: "Tiré de la lettre d'information", Agent: "Collé par l'agent qui l'a signalé" }[t.Origine] || "";
-      if (connu && etatLiseuse.texte && etatLiseuse.texte.brut === t.Texte) return;
+      const origine = ORIGINES[t.Origine] || "";
+      if (connu && etatLiseuse.texte && (etatLiseuse.texte.brut === t.Texte || etatLiseuse.editions.size)) return;
       if (etatLiseuse.ouverte !== f.id) return;
       etatLiseuse.texte = { id: f.id, brut: t.Texte, origine: origine + (t.Article_payant ? " · article payant" : "") };
       montrer(etatLiseuse.texte);
@@ -682,6 +775,9 @@
       case "proposer": return ecrire([M.actionLecture(f, { propose: !(f.lecture && f.lecture.propose) })], f.lecture && f.lecture.propose ? "Proposition retirée." : "Proposée à l'animateur pour la newsletter.");
       case "note": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { note: $("note").value.trim() })], "Note enregistrée : vous seul la voyez.");
       case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Demande envoyée : le texte sera récupéré à nouveau dans quelques minutes.");
+      case "corriger": return corriger(bouton.dataset.corrige, f);
+      case "annuler-correction": return annulerCorrection(bouton.dataset.corrige, f);
+      case "enregistrer-correction": return enregistrerCorrection(bouton.dataset.corrige, f, bouton);
       case "choisir-pdf": return $("t-pdf").click();
       case "fournir-texte": return fournirTexte(f);
       case "reprendre-ia": return reprendrePropositions(f);
@@ -880,10 +976,13 @@
       const f = etatLiseuse.modele && etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte);
       if (g && f) geste(g.dataset.geste, f, g);
     });
-    $("detail").addEventListener("input", (e) => { etatLiseuse.saisie = true; if (e.target.id === "q-axe") montrerDemande(); });
+    $("detail").addEventListener("input", (e) => { if (e.target.closest(".correction")) return; etatLiseuse.saisie = true; if (e.target.id === "q-axe") montrerDemande(); });
     $("detail").addEventListener("change", (e) => { if (e.target.id === "t-pdf" && e.target.files[0]) { lirePdf(e.target.files[0]); e.target.value = ""; } });
     $("detail").addEventListener("toggle", (e) => { if (e.target.id === "texte-complet") etatLiseuse.texteDeplie = e.target.open ? etatLiseuse.ouverte : 0; }, true);
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detail").hidden && !document.querySelector("dialog[open]")) fermer(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detail").hidden && !document.querySelector("dialog[open]")) {
+      const correction = e.target.closest && e.target.closest(".correction");
+      if (correction) annulerCorrection(correction.parentElement.dataset.rubrique, etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte)); else fermer();
+    } });
     $("formulaire-signaler").addEventListener("submit", envoyerSignalement);
     $("formulaire-signaler").addEventListener("input", (e) => { if (e.target.id === "s-pourquoi") compterPourquoi(); });
     // Entrée dans un champ n'envoie pas le signalement : seul le bouton « Ajouter » le fait

@@ -7,6 +7,7 @@ const rss=`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:conten
 <item><title><![CDATA[Crues : les écoles de la Somme fermées]]></title><link>https://www.exemple.fr/actu/crues?xtor=RSS-1</link><guid isPermaLink="false">art-123</guid><pubDate>Tue, 15 Dec 2026 08:30:00 +0100</pubDate><description>&lt;p&gt;Les &lt;b&gt;écoles&lt;/b&gt; ferment &amp;amp; rouvrent.&lt;/p&gt;</description><content:encoded><![CDATA[<p>Texte complet <a href="#">lien</a></p>]]></content:encoded></item>
 <item><title>Deuxième &#233;l&eacute;ment</title><link>/actu/deux</link><pubDate>Mon, 01 Jan 2035 00:00:00 GMT</pubDate></item>
 </channel></rss>`;
+eq([T.texteBrut('<p>une phrase\ncoupée</p><p>suite</p><pre>a\nb</pre>'),T.texteBrut('texte\nbrut')],['une phrase coupée\nsuite\na\nb','texte\nbrut'],'retours à la ligne de la source');
 const f=lireFlux(rss,'https://www.exemple.fr/feed');
 eq(f.length,2,'2 items'); eq(f[0].titre,'Crues : les écoles de la Somme fermées','titre CDATA'); eq(f[0].lien,'https://www.exemple.fr/actu/crues?xtor=RSS-1','lien'); eq(f[0].guid,'art-123','guid');
 eq(f[0].date,Math.floor(Date.parse('2026-12-15T07:30:00Z')/1000),'date'); eq(f[0].extrait,'Les écoles ferment & rouvrent.','extrait décodé'); eq(f[0].contenu,'Texte complet lien','contenu');

@@ -1,5 +1,15 @@
 # Journal des versions
 
+## Corriger une fiche au crayon, et des phrases entières : liseuse 0.1.0-alpha.20 (23/12/2026)
+
+- Un crayon sur chaque rubrique ouvre sa correction sur place : titre, date et type ; extrait ; synthèse d'Albert ou résumé ; commentaire ;
+  articles cités ; texte complet. Échap ou « Annuler » referme sans rien changer. La synthèse d'Albert corrigée devient le résumé de
+  l'équipe, les colonnes IA_* ne changent pas. Une qualification en cours de saisie n'est pas perdue. Crayon visible de ceux qui peuvent
+  qualifier la fiche ; pour les articles cités et le texte, de ceux qui peuvent fournir un texte. Pas de règle d'accès nouvelle.
+- Phrases coupées par la mise en forme d'un mail ou d'un PDF : recollées à l'affichage, y compris dans les fiches déjà créées.
+- W1c : un retour à la ligne de la source HTML ne coupe plus une phrase, un mot en partie en gras n'est plus séparé. Un seul nœud à
+  remplacer dans n8n : « Préparer la lettre ». W1, W1a et W2 profitent du premier point au prochain import, sans urgence.
+
 ## Une fiche par sujet, et des sources mieux découvertes : liseuse 0.1.0-alpha.19, administration 0.1.0-alpha.12, modèle 0.4.10 (23/12/2026)
 
 - W1c, synthèses de presse : avec le nouveau choix « Sujets de la lettre » de Sources.Contenu_a_lire, une fiche par sujet au lieu d'une

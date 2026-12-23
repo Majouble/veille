@@ -111,4 +111,11 @@ eq(m.config.traitements.prequalification, false, 'Albert désactivé par défaut
 }
 eq(M.actionRedemanderIa({ id: 6, lien: 'https://x.fr', origineTexte: 'Flux' })[3], { IA_statut: 'Demandée', A_traiter: true }, 'redemander avec le seul extrait : la page est relue');
 eq([{ lien: 'https://x.fr', origineTexte: 'Page' }, { lien: 'https://x.fr', origineTexte: 'Agent' }, { lien: '', origineTexte: '' }].map((f) => 'A_traiter' in M.actionRedemanderIa(f)[3]), [false, false, false], 'redemander : page déjà lue, texte fourni ou sans lien, pas de relecture');
+const coupe = 'Certains journalistes\nse bornent à relayer (20\nMinutes), le stress (Le\nDauphiné Libéré,\nRTL).\nParcoursup\nLes médias rappellent :\n- un point\nsur deux lignes\n- un autre\n\nle paragraphe suivant';
+eq(M.nettoyerTexte(coupe), 'Certains journalistes se bornent à relayer (20 Minutes), le stress (Le Dauphiné Libéré, RTL).\nParcoursup\nLes médias rappellent :\n- un point sur deux lignes\n- un autre\n\nle paragraphe suivant', 'phrases coupées recollées, titres, puces et paragraphes gardés');
+eq(M.lireCites('Le Monde : https://a.fr/x\n- https://b.fr/y\n\n'), { erreur: '', cites: [{ nom: 'Le Monde', lien: 'https://a.fr/x' }, { nom: 'b.fr', lien: 'https://b.fr/y' }] }, 'articles cités saisis');
+eq(M.lireCites('Le Monde').erreur, 'Le Monde', 'article cité sans adresse');
+eq(M.articlesCites(M.avecCites('Sujet', [{ nom: 'A', lien: 'https://a.fr' }])), { texte: 'Sujet', cites: [{ nom: 'A', lien: 'https://a.fr' }] }, 'articles cités : écrits puis relus');
+eq([M.avecCites('Sujet', []), M.actionCorrection(4, { titre: 'T', datePublication: null })], ['Sujet', ['UpdateRecord', 'Fiches_veille', 4, { Titre: 'T', Date_publication: null }]], 'correction : seulement les champs corrigés');
+eq(M.nettoyerTexte('La carte des formations sur\nParcoursup, ouverte par\nÉdouard Geffray\n(TF1).'), 'La carte des formations sur Parcoursup, ouverte par Édouard Geffray (TF1).', 'phrase coupée avant un nom propre');
 console.log(ok, 'réussis,', ko, 'échecs');

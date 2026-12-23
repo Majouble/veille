@@ -121,6 +121,11 @@ eq(sorties['Préparer la lettre'][0].json.liens.map((x) => x.lien), ['https://ww
   eq(decouper(mail({ html }), reponse(''), {}, { sources }).avertissement, 'Albert a renvoyé une réponse vide (stop)', 'réponse vide signalée');
   eq(decouper(mail({ html }), { json: { error: { message: '503' } } }, {}, { sources }).elements.map((e) => e.titre), ['Lettre n° 12'], 'synthèse, Albert en panne : une seule fiche');
 }
+{ // mail Word : la source coupe les paragraphes, la mise en forme coupe les mots
+  const word = '<p class="MsoNormal">Certains <b>journalistes\r\nse bornent</b> à relayer (20\r\nMinutes) dans Le\r\nHuff Post.<o:p></o:p></p><p><b>Vous</b><b>NousIls</b> partage\r\nses conseils.</p>';
+  decouper(mail({ html: word }), reponse(bon));
+  eq(sorties['Préparer la lettre'][0].json.texte, 'Certains journalistes se bornent à relayer (20 Minutes) dans Le Huff Post.\nVousNousIls partage ses conseils.', 'sauts de ligne de la source ignorés');
+}
 // --- suite commune avec W1
 decouper(mail(), reponse(bon), { 'https://clic.routeur.fr/c/1': 'https://www.ministere.fr/plan' });
 const q = run('Préparer la recherche', sorties['Articles de la lettre']);

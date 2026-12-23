@@ -256,6 +256,17 @@ const { servir } = require('./banc.js');
   await a.waitForFunction(() => window.ACTIONS_ENVOYEES.at(-1)[1] === 'Demandes_IA');
   verif((await derniers(a, 1))[0][3].Statut === 'Rejetée', 'retenir sans rien reprendre : proposition rejetée');
   await a.close();
+  // synthèse d'Albert corrigée : elle devient le résumé, la qualification en cours n'est pas perdue
+  a = await pageAlbert(IA);
+  await a.fill('#q-commentaire', 'Saisie en cours');
+  await a.click('[data-corrige="essentiel"]');
+  await a.waitForSelector('.correction textarea');
+  await a.screenshot({ path: '/tmp/liseuse-crayon.png' });
+  await a.fill('.correction textarea', 'Synthèse relue.');
+  await a.click('[data-geste="enregistrer-correction"]');
+  await a.waitForFunction(() => document.querySelector('.essentiel h3')?.textContent.startsWith('Résumé'));
+  verif(JSON.stringify((await derniers(a, 1))[0][3]) === JSON.stringify({ Resume: 'Synthèse relue.' }) && (await a.inputValue('#q-resume')) === 'Synthèse relue.' && (await a.inputValue('#q-commentaire')) === 'Saisie en cours', 'synthèse corrigée rangée en résumé');
+  await a.close();
   a = await pageAlbert({ IA_statut: 'Proposée', IA_base: 'Titre seul', IA_score: 1 });
   verif((await a.textContent('.essentiel')).includes('Extrait envoyé') && (await a.textContent('.propositions')).includes('que le titre'), 'titre seul : pas de synthèse, le texte est demandé');
   verif((await a.textContent('.propositions')).includes('aucun de la liste') && !(await a.textContent('.propositions')).includes('Faible') && !(await a.$('[data-geste="reprendre-ia"]')), 'titre seul : absence d\'axe dite, pas d\'intérêt, rien à reprendre');
@@ -324,6 +335,29 @@ const { servir } = require('./banc.js');
   verif(JSON.stringify(await s.$$eval('#articles-cites a', (l) => l.map((x) => [x.textContent, x.href, x.rel]))) === JSON.stringify([['La Croix ↗', 'https://presse.fr/a?b=1&c=2', 'noopener noreferrer'], ['<i>Le Monde</i> ↗', 'https://presse.fr/b', 'noopener noreferrer']]), 'articles cités, en liens');
   verif(!(await s.textContent('#texte-integral')).includes('presse.fr'), 'articles cités : retirés du texte complet');
   await s.screenshot({ path: '/tmp/liseuse-cites.png' });
+  // corrections au crayon, sur une fiche déjà qualifiée
+  const corrige = async (rubrique, saisies, attendu) => {
+    await s.click(`[data-geste="corriger"][data-corrige="${rubrique}"]`);
+    for (const [nom, v] of Object.entries(saisies)) await s[nom === 'type' ? 'selectOption' : 'fill'](`.correction [data-saisie="${nom}"]`, v);
+    const n = await s.evaluate(() => window.ACTIONS_ENVOYEES.length);
+    await s.click('[data-geste="enregistrer-correction"]');
+    if (attendu) return s.waitForFunction((t) => document.querySelector('#message').textContent.includes(t), attendu);
+    await s.waitForFunction((x) => window.ACTIONS_ENVOYEES.length > x && !document.querySelector('.correction'), n);
+    return s.evaluate(() => window.ACTIONS_ENVOYEES.at(-1));
+  };
+  await s.click('[data-corrige="titre"]');
+  await s.fill('.correction [data-saisie="titre"]', 'Brouillon');
+  await s.press('.correction [data-saisie="titre"]', 'Escape');
+  verif(!(await s.$('.correction')) && (await s.textContent('#detail h2')).includes('Crues') && await s.isVisible('#detail'), 'Échap annule la correction, la fiche reste ouverte');
+  let ecrit = await corrige('titre', { titre: 'Crues dans la Somme', date: '2026-12-15', type: 'Rapport' });
+  verif(JSON.stringify(ecrit[3]) === JSON.stringify({ Titre: 'Crues dans la Somme', Date_publication: Date.UTC(2026, 11, 15) / 1000, Type_media: 'Rapport' }) && (await s.textContent('#detail h2')).includes('dans la Somme') && (await s.textContent('#detail .meta')).includes('15 déc. 2026'), 'titre, date et type corrigés');
+  await corrige('cites', { texte: 'La Croix' }, 'Adresse manquante');
+  await s.click('[data-geste="annuler-correction"]');
+  ecrit = await corrige('cites', { texte: 'La Croix : https://presse.fr/a' });
+  verif(ecrit[1] === 'Textes' && ecrit[3].Origine === 'Agent' && ecrit[3].Texte === 'Le sujet du jour.\n\nArticles cités :\n- La Croix : https://presse.fr/a' && (await s.$$('#articles-cites a')).length === 1, 'articles cités corrigés');
+  await s.evaluate(() => { document.querySelector('#texte-complet').open = true; });
+  ecrit = await corrige('texte', { texte: 'Le sujet corrigé.' });
+  verif(ecrit[3].Texte.startsWith('Le sujet corrigé.\n\nArticles cités :') && (await s.textContent('#texte-integral')).includes('Le sujet corrigé.'), 'texte complet corrigé, articles cités gardés');
   await s.close();
   // téléphone
   const t = await nouvellePage(390);

@@ -158,6 +158,12 @@ div.propositions { padding: 10px 12px; border-left: 4px solid var(--ia); backgro
 .texte p { margin: 0 0 0.9em; max-width: 72ch; }
 .encart { padding: 10px 14px; border-left: 4px solid var(--bleu); background: var(--bleu-pale); border-radius: 0 4px 4px 0; }
 .encart p { margin: 0; }
+.crayon { min-height: 0; padding: 3px 5px; border: 0; background: none; color: var(--bleu); vertical-align: middle; line-height: 1; }
+.crayon:hover, .crayon:focus-visible { background: var(--bleu-pale); }
+.detail h3 .crayon { color: inherit; }
+.correction { margin-top: 12px; padding: 12px 14px; border: 2px solid var(--bleu); border-radius: 4px; background: var(--fond); }
+.correction textarea { width: 100%; font-size: 15px; line-height: 1.5; }
+.correction .meta { margin: 6px 0; }
 .cites ul { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
 .encart h3 { color: inherit; }
 .encart.resume { border-color: var(--vert); background: var(--vert-pale); }

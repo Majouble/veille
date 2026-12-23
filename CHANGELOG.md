@@ -9,6 +9,7 @@
 - W1a est à réimporter ; W1 et W1b ne changent pas.
 - Consigne d'Albert : les conséquences pour les établissements ne sont données que si le document les énonce (une phrase inventée a été
   vue sur une vraie fiche) ; l'axe doit correspondre au sujet principal. Applicable sans réimport, par la clé `veille.consignes_albert`.
+- Consigne d'Albert : échelle d'intérêt définie. Fort : cœur de métier du service ; moyen : contexte dans lequel il s'exerce ; faible : le reste.
 
 ## Tags et axes absents des listes : W1b, liseuse 0.1.0-alpha.16, administration 0.1.0-alpha.10, modèle 0.4.8 (22/12/2026, soir)
 

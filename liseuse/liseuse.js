@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.20 (23/12/2026)";
+  const VERSION = "0.1.0-alpha.21 (23/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -269,11 +269,22 @@
     rendrePied();
     requestAnimationFrame(remplirSiVisible);
   }
+  // Un seul bouton : « Tout replier » tant qu'un bloc est ouvert, sinon « Tout déplier »
+  const detailsBlocs = () => [...$("blocs").querySelectorAll(".bloc")];
+  function nommerReplier() {
+    const bouton = $("blocs").querySelector("[data-replier]");
+    if (bouton) bouton.textContent = detailsBlocs().some((b) => b.open) ? "Tout replier" : "Tout déplier";
+  }
+  function toutReplier() {
+    const ouvrir = !detailsBlocs().some((b) => b.open);
+    detailsBlocs().forEach((b) => { b.open = ouvrir; etatLiseuse.blocsOuverts[b.dataset.bloc] = ouvrir; });
+    nommerReplier();
+  }
   // À qualifier : un bloc par urgence. « Intérêt faible » est replié, en liste serrée, et s'écarte en une fois.
   function rendreBlocs(lot) {
     const blocs = M.blocs(etatLiseuse.modele, etatLiseuse.affichees);
     const utiles = blocs.some((b) => ["fort", "moyen"].includes(b.cle));
-    $("blocs").innerHTML = blocs.map((b) => {
+    $("blocs").innerHTML = (blocs.length > 1 ? '<p class="replier"><button type="button" class="lien" data-replier></button></p>' : "") + blocs.map((b) => {
       const defaut = !["faible", "attente"].includes(b.cle) && (b.cle !== "sansavis" || !utiles);
       const ouvert = b.cle in etatLiseuse.blocsOuverts ? etatLiseuse.blocsOuverts[b.cle] : defaut;
       const n = b.fiches.length;
@@ -285,6 +296,7 @@
           ${montrees < n ? `<button type="button" class="suite" data-suite="${b.cle}">Afficher la suite (${n - montrees})</button>` : ""}`}
       </details>`;
     }).join("");
+    nommerReplier();
   }
   // Toutes les lignes sont montrées : on n'écarte que ce que l'on a pu voir
   function blocFaible(fiches) {
@@ -945,7 +957,9 @@
       }
       ouvrirDepuis(e);
     });
+    $("blocs").addEventListener("toggle", nommerReplier, true);
     $("blocs").addEventListener("click", (e) => {
+      if (e.target.closest("[data-replier]")) return toutReplier();
       const entete = e.target.closest("summary"); // choix de la personne, gardé quand le fil se redessine
       if (entete) { etatLiseuse.blocsOuverts[entete.parentNode.dataset.bloc] = !entete.parentNode.open; return; }
       const garder = e.target.closest("[data-garder]");

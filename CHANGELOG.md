@@ -1,5 +1,9 @@
 # Journal des versions
 
+## Tout replier, tout déplier : liseuse 0.1.0-alpha.21 (23/12/2026)
+
+- « À qualifier » : un bouton replie ou déplie tous les blocs d'un coup. Le choix est gardé tant que la page reste ouverte.
+
 ## Corriger une fiche au crayon, et des phrases entières : liseuse 0.1.0-alpha.20 (23/12/2026)
 
 - Un crayon sur chaque rubrique ouvre sa correction sur place : titre, date et type ; extrait ; synthèse d'Albert ou résumé ; commentaire ;

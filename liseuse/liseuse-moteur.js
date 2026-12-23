@@ -36,7 +36,7 @@
     utilisateur: { email: "Email", agent: "Agent", axesSuivis: "Axes_suivis", axesReferent: "Axes_referent", role: "Role_veille", bureau: "Bureau" },
     axe: { nom: "Nom", actif: "Actif", ordre: "Ordre" },
     tag: { libelle: "Libelle", axe: "Axe", statut: "Statut", remplacePar: "Remplace_par" },
-    source: { nom: "Nom", typeSource: "Type_source", licence: "Licence", couvertCfc: "Couvert_CFC", payante: "Payante" },
+    source: { nom: "Nom", site: "Site", active: "Active", rythme: "Rythme", typeSource: "Type_source", licence: "Licence", couvertCfc: "Couvert_CFC", payante: "Payante" },
   };
   /* ---------- Listes fermées (les autres sont dans Config) ---------- */
   const VALEURS = {
@@ -56,7 +56,7 @@
   const VOIES_HUMAINES = ["Formulaire", "Manuel"];
   const DEFAUTS = {
     publics: [], natures: ["Réglementaire et normatif", "Opérationnel", "Stratégique et analyse"], texte_integral: "toutes",
-    liseuse: { lot_cartes: 30, periode_jours: 30, articles_bruts: false }, signalement: { pourquoi_max: 280, extrait_en_contenu: 2000 },
+    liseuse: { lot_cartes: 30, periode_jours: 30, articles_bruts: false }, signalement: { extrait_en_contenu: 2000 },
     dedoublonnage: { parametres_suivi: ["utm_", "xtor", "at_", "fbclid", "gclid"] },
     qualification_obligatoires: ["axe"],
     traitements: { extraction: true, prequalification: false }, extraction: { plafond_caracteres: 100000 },
@@ -135,7 +135,7 @@
     const parTag = new Map(tags.map((g) => [g.id, g]));
     const sources = new Map(lignes(t.sources).map((s) => [s.id, {
       id: s.id, nom: s[C.source.nom] || "", typeSource: s[C.source.typeSource] || "", licence: s[C.source.licence] || "",
-      couvertCfc: !!s[C.source.couvertCfc], payante: !!s[C.source.payante],
+      site: s[C.source.site] || "", couvertCfc: !!s[C.source.couvertCfc], payante: !!s[C.source.payante],
     }]));
     const email = t.email || emailConnecte(t.utilisateurs, t.lectures);
     const u = (email && lignes(t.utilisateurs).find((l) => memeEmail(l[C.utilisateur.email], email))) || null;
@@ -157,12 +157,12 @@
       const fiche = {
         id: f.id, titre: f[F.titre] || "Sans titre", lien: f[F.lien] || "", lienNormalise: f[F.lienNormalise] || "",
         source, typeMedia: f[F.typeMedia] || "", datePublication: f[F.datePublication] || null, collecteLe: f[F.collecteLe] || null,
-        voie: f[F.voie] || "", extrait: f[F.extrait] || "", pourquoi: f[F.pourquoi] || "", usagesPressentis: liste(f[F.usagesPressentis]),
+        voie: f[F.voie] || "", extrait: f[F.extrait] || "", usagesPressentis: liste(f[F.usagesPressentis]),
         axePressenti: ref(f[F.axePressenti]), signaleParEmail: f[F.signaleParEmail] || "", texteDisponible: !!f[F.texteDisponible],
         origineTexte: f[F.origineTexte] || "", doublonDe: ref(f[F.doublonDe]), procheDe: ref(f[F.procheDe]), resume: f[F.resume] || "",
         axe: ref(f[F.axe]), nature: f[F.nature] || "", tags: tagsFiche.map((g) => g.id), libellesTags: tagsFiche.map((g) => g.libelle),
         publics: liste(f[F.publics]), interet: f[F.interet] || "", usages: liste(f[F.usages]), statut: f[F.statut] || "",
-        motifRejet: f[F.motifRejet] || "", commentaire: f[F.commentaire] || "", droits: f[F.droits] || "", diffusion: f[F.diffusion] || "",
+        motifRejet: f[F.motifRejet] || "", commentaire: f[F.commentaire] || f[F.pourquoi] || "", pourquoi: f[F.commentaire] ? f[F.pourquoi] || "" : "", droits: f[F.droits] || "", diffusion: f[F.diffusion] || "",
         axeFile: ref(f[F.axeFile]) || ref(f[F.axe]) || ref(f[F.axePressenti]), aTraiter: !!f[F.aTraiter],
         questionConfirmation: f[F.questionConfirmation] || "", confirmationPar: ref(f[F.confirmationPar]), confirmationParNom: f[F.confirmationParNom] || "",
       };
@@ -229,6 +229,7 @@
     return {
       lire: !!utilisateur,
       signaler: !!utilisateur && (animateur || contributeur),
+      creerSource: animateur,
       fileAQualifier: !!utilisateur && (animateur || contributeur || utilisateur.axesReferent.length > 0),
       qualifier: qualifiable && (animateur || referent || contributeur),
       fournirTexte: qualifiable && (animateur || contributeur),
@@ -341,12 +342,23 @@
   }
 
   /* ---------- Contrôles avant écriture ---------- */
+  // Site d'une adresse, sans « www. » ni « www2. »
+  function siteDuLien(lien) {
+    try { return new URL(String(lien).trim()).hostname.toLowerCase().replace(/^www\d*\./, ""); } catch (_) { return ""; }
+  }
+  // Sources du même site que la lecture ajoutée : une même source peut utiliser un sous-domaine (localtis.exemple.fr et exemple.fr)
+  function sourcesDuLien(lien, sources) {
+    const site = siteDuLien(lien);
+    if (!site) return [];
+    return [...sources.values()].filter((s) => {
+      const connu = siteDuLien(s.site);
+      return !!connu && (connu === site || site.endsWith("." + connu) || connu.endsWith("." + site));
+    });
+  }
   function controlerSignalement(saisie, config) {
     const erreurs = {};
-    const max = config.signalement.pourquoi_max;
     if (!normaliserLien(saisie.lien, config.dedoublonnage.parametres_suivi)) erreurs.lien = "Le lien doit commencer par http:// ou https://";
-    if (!String(saisie.pourquoi || "").trim()) erreurs.pourquoi = "Dites en une ligne ce qui vous a intéressé";
-    else if (saisie.pourquoi.length > max) erreurs.pourquoi = `${max} caractères au plus (${saisie.pourquoi.length} saisis)`;
+    if (saisie.source === "nouvelle" && !String(saisie.nomSource || "").trim()) erreurs.source = "Donnez un nom à la nouvelle source";
     return erreurs;
   }
   // RG-05 : ce qu'exige « Retenir ». Les rubriques obligatoires sont dans Config (veille.qualification_obligatoires).
@@ -375,15 +387,19 @@
   // La question est facultative ; une question écrite sans cocher la case vaut demande
   const demandeConfirmation = (saisie) => !!saisie.confirmation || !!String(saisie.question || "").trim();
   function actionSignalement(saisie) {
-    let site = "";
-    try { site = new URL(saisie.lien).hostname.replace(/^www\./, ""); } catch (_) { /* contrôlé avant */ }
     return ["AddRecord", TABLES.fiches, null, {
-      [F.titre]: String(saisie.titre || "").trim() || `Sans titre (${site})`, [F.lien]: saisie.lien.trim(), [F.pourquoi]: saisie.pourquoi.trim(),
+      [F.titre]: String(saisie.titre || "").trim() || `Sans titre (${siteDuLien(saisie.lien)})`, [F.lien]: saisie.lien.trim(),
+      [F.source]: Number(saisie.source) || 0, [F.commentaire]: String(saisie.commentaire || "").trim(),
       [F.usagesPressentis]: versListe(saisie.usagesPressentis || []), [F.axePressenti]: Number(saisie.axePressenti) || 0,
       [F.extrait]: String(saisie.extrait || "").trim(), [F.voie]: "Formulaire", [F.statut]: VALEURS.statuts.aQualifier,
       ...(demandeConfirmation(saisie) ? { [F.confirmationDemandee]: true, [F.questionConfirmation]: String(saisie.question || "").trim() } : {}),
     }];
   }
+  // Nouvelle source : relevée par n8n seulement si l'animateur l'a demandé ; W2 cherche alors comment la lire
+  const actionNouvelleSource = (saisie) => {
+    const S = COLONNES.source;
+    return ["AddRecord", TABLES.sources, null, { [S.nom]: saisie.nomSource.trim(), [S.site]: new URL(saisie.lien.trim()).origin + "/", [S.rythme]: "Quotidien", [S.licence]: "À vérifier", [S.active]: !!saisie.relever }];
+  };
   function champsQualification(q) {
     return {
       [F.resume]: q.resume.trim(), [F.axe]: Number(q.axe) || 0, [F.nature]: q.nature, [F.tags]: versListe((q.tags || []).map(Number)),
@@ -438,7 +454,7 @@
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
     fichesAffichees, blocs, actionGarder, actionEcarter, texteAffichable, nettoyerTexte, articlesCites, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
-    trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, pageARelire, actionRedemanderIa, actionsTexteFourni,
+    siteDuLien, sourcesDuLien, actionNouvelleSource, trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, pageARelire, actionRedemanderIa, actionsTexteFourni,
     avecCites, lireCites, actionCorrection, actionCorrectionTexte,
   };
   racine.LiseuseMoteur = api;

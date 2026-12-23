@@ -223,7 +223,7 @@
     return `<div class="puces">${p.join("")}</div>`;
   }
   function carteHtml(f) {
-    const apercu = f.resume || (f.ia && f.ia.resume) || f.extrait || f.pourquoi;
+    const apercu = f.resume || (f.ia && f.ia.resume) || f.extrait || f.commentaire;
     const classes = ["carte", classeAxe(f), f.confirmation ? (M.attendConfirmation(etatLiseuse.modele.utilisateur, f) ? "en-cours" : "a-confirmer") : "", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
     return `<li class="${classes}" data-fiche="${f.id}" tabindex="0" aria-label="${esc(f.titre)}${f.lecture ? "" : ", non lue"}">
       <h3>${esc(f.titre)}</h3>
@@ -430,7 +430,7 @@
         <button type="button" data-geste="proposer" aria-pressed="${!!l.propose}">Proposer pour la newsletter</button>
       </div>
       <div class="corps">
-          ${f.pourquoi ? `<section class="encart pourquoi"><h3>Pourquoi cette lecture</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
+          ${f.pourquoi ? `<section class="encart commentaire"><h3>Ancien « Pourquoi cette lecture »</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
           <div data-rubrique="essentiel">${RUBRIQUES.essentiel.vue(f)}</div>
           <div data-rubrique="extrait">${RUBRIQUES.extrait.vue(f)}</div>
           <div data-rubrique="cites"></div>
@@ -561,12 +561,13 @@
   // Chaque rubrique : ce qu'on lit (vue), ce qu'on corrige (saisie), et ce qu'on enregistre (lire : champs de la fiche, ou texte complet)
   const RUBRIQUES = {
     titre: {
-      vue: (f) => `<h2>${esc(f.titre)} ${crayon("titre", "le titre, la date ou le type", f)}</h2>
+      vue: (f) => `<h2>${esc(f.titre)} ${crayon("titre", "le titre, la source, la date ou le type", f)}</h2>
         <p class="meta">${esc([f.source ? f.source.nom : "Hors source suivie", f.typeMedia, dateFiche(f), f.voie ? "entrée : " + f.voie : ""].filter(Boolean).join(" · "))}</p>`,
       saisie: (f) => `<label class="champ"><span>Titre</span><input data-saisie="titre" value="${esc(f.titre)}"></label>
         <div class="grille"><label class="champ"><span>Date de publication</span><input type="date" data-saisie="date" value="${f.datePublication ? new Date(f.datePublication * 1000).toISOString().slice(0, 10) : ""}"></label>
-        <label class="champ"><span>Type de document</span><select data-saisie="type">${options(M.VALEURS.typesMedia.map((t) => [t, t]), f.typeMedia, "—")}</select></label></div>`,
-      lire: (z) => { const date = valeur(z, "date"); return valeur(z, "titre") ? { champs: { titre: valeur(z, "titre"), datePublication: date ? Date.parse(date + "T00:00:00Z") / 1000 : null, typeMedia: valeur(z, "type") } } : { erreur: "Le titre ne peut pas être vide." }; },
+        <label class="champ"><span>Type de document</span><select data-saisie="type">${options(M.VALEURS.typesMedia.map((t) => [t, t]), f.typeMedia, "—")}</select></label></div>
+        <label class="champ"><span>Source</span><select data-saisie="source">${options([...etatLiseuse.modele.sources.values()].filter((s) => s.nom).sort(parNom).map((s) => [s.id, s.nom]), f.source ? f.source.id : "", "Hors source suivie")}</select></label>`,
+      lire: (z) => { const date = valeur(z, "date"); return valeur(z, "titre") ? { champs: { titre: valeur(z, "titre"), datePublication: date ? Date.parse(date + "T00:00:00Z") / 1000 : null, typeMedia: valeur(z, "type"), source: Number(valeur(z, "source")) || 0 } } : { erreur: "Le titre ne peut pas être vide." }; },
     },
     essentiel: {
       vue: (f) => essentielHtml(f),
@@ -576,7 +577,7 @@
     },
     extrait: { vue: extraitHtml, saisie: (f) => zoneSaisie(M.nettoyerTexte(f.extrait), "Extrait"), lire: (z) => ({ champs: { extrait: valeur(z, "texte") } }) },
     commentaire: {
-      vue: (f) => (f.statut !== S.aQualifier && f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste ${crayon("commentaire", "le commentaire", f)}</h3>${paragraphes(f.commentaire)}</section>` : ""),
+      vue: (f) => (f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste ${f.statut === S.aQualifier ? "" : crayon("commentaire", "le commentaire", f)}</h3>${paragraphes(f.commentaire)}</section>` : ""),
       saisie: (f) => zoneSaisie(f.commentaire, "Commentaire d'analyste"), lire: (z) => ({ champs: { commentaire: valeur(z, "texte") } }),
     },
     cites: {
@@ -674,6 +675,7 @@
   /* ---------- Qualification (contributeurs, référents et animateur) ---------- */
   const cases = (nom, valeurs, choisies) => `<div class="cases">${valeurs.map(([v, libelle]) =>
     `<label><input type="checkbox" name="${nom}" value="${esc(v)}"${choisies.map(String).includes(String(v)) ? " checked" : ""}>${esc(libelle)}</label>`).join("")}</div>`;
+  const COMMENTAIRE = "Commentaire d'analyste (le « et alors ? » pour nos publics)"; // même libellé à l'ajout et à la qualification
   function qualificationHtml(f) {
     const m = etatLiseuse.modele;
     const V = M.VALEURS;
@@ -707,7 +709,7 @@
       <fieldset class="champ" data-champ="usages"><legend>Usages${marque("usages")}</legend>${cases("usages", V.usages.map((u) => [u, u]), f.usages.length ? f.usages : f.usagesPressentis)}<span class="erreur" data-erreur="usages"></span></fieldset>
       <fieldset class="champ"><legend>Tags</legend>${cases("tags", tagsValides.map((g) => [g.id, g.libelle]), f.tags)}
         <div class="actions"><input id="q-nouveau-tag" placeholder="Proposer un tag" aria-label="Proposer un tag"><button type="button" class="secondaire" data-geste="proposer-tag">Proposer</button></div></fieldset>
-      ${champ("commentaire", "Commentaire d'analyste (le « et alors ? » pour nos publics)", `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
+      ${champ("commentaire", COMMENTAIRE, `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
       ${attente ? "" : `<div class="actions decision">
         <button type="button" class="retenir" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : aConfirmer ? "Confirmer et retenir" : "Retenir"}</button>
         <span class="espace"></span>
@@ -816,35 +818,52 @@
   /* ---------- Ajouter une lecture (signalement) ---------- */
   function ouvrirSignalement() {
     const m = etatLiseuse.modele;
-    const max = m.config.signalement.pourquoi_max;
     $("formulaire-signaler").innerHTML = `<h2 id="titre-signaler">Ajouter une lecture</h2>
       <label class="champ" data-champ="lien"><span>Lien de l'article</span><input id="s-lien" type="url" inputmode="url" placeholder="https://…" required><span class="erreur" data-erreur="lien"></span></label>
       <label class="champ"><span>Titre (facultatif : sans titre, celui de la page est repris à la lecture)</span><input id="s-titre" autocomplete="off"></label>
-      <label class="champ" data-champ="pourquoi"><span>Pourquoi cette lecture ? (${max} caractères au plus)</span><textarea id="s-pourquoi" rows="3" required aria-describedby="s-compteur"></textarea><span class="compteur" id="s-compteur"></span><span class="erreur" data-erreur="pourquoi"></span></label>
-      <fieldset class="champ"><legend>Usages pressentis</legend>${cases("s-usages", M.VALEURS.usages.map((u) => [u, u]), [])}</fieldset>
-      <label class="champ"><span>Axe pressenti</span><select id="s-axe">${options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), "", "Je ne sais pas")}</select></label>
+      <label class="champ" data-champ="source"><span>Source</span><select id="s-source"></select><span class="aide" id="s-aide-source"></span><span class="erreur" data-erreur="source"></span></label>
+      <div class="nouvelle-source" id="s-nouvelle" hidden>
+        <label class="champ"><span>Nom de la nouvelle source</span><input id="s-nom-source" autocomplete="off"></label>
+        <label class="case-seule"><input type="checkbox" id="s-relever">Relever aussi ses prochains articles</label>
+        <p class="aide">Sans cette case, la source est enregistrée mais n'alimente pas la veille.</p></div>
+      <label class="champ"><span>Axe</span><select id="s-axe">${options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), "", "Je ne sais pas")}</select></label>
+      <fieldset class="champ"><legend>Usages</legend>${cases("s-usages", M.VALEURS.usages.map((u) => [u, u]), [])}</fieldset>
+      <label class="champ"><span>${COMMENTAIRE}, facultatif</span><textarea id="s-commentaire" rows="3"></textarea></label>
       <label class="champ"><span>Extrait ou texte collé (article payant, page imprimée)</span><textarea id="s-extrait" rows="4"></textarea></label>
       ${m.confirmationInstallee ? `<label class="case-seule"><input type="checkbox" id="s-confirmation">Demander confirmation au référent de l'axe</label>
       <label class="champ"><span>Question au référent (facultative)</span><textarea id="s-question" rows="2"></textarea></label>` : ""}
       <div id="s-resultat" aria-live="polite"></div>
       <div class="boutons"><button type="button" class="secondaire" data-geste="annuler">Annuler</button><button type="submit" class="principal" id="s-envoyer">Ajouter</button></div>`;
-    compterPourquoi();
+    proposerSource();
     $("dialogue-signaler").showModal();
     $("s-lien").focus();
   }
-  // Compteur du « Pourquoi » : prévient pendant la saisie, sans couper le texte ; l'envoi reste refusé au-delà du maximum
-  function compterPourquoi() {
-    const max = etatLiseuse.modele.config.signalement.pourquoi_max;
-    const n = $("s-pourquoi").value.length;
-    const compteur = $("s-compteur");
-    compteur.textContent = n > max ? `${n} / ${max} : ${n - max} de trop` : `${n} / ${max}`;
-    compteur.classList.toggle("depasse", n > max);
+  // La source suit le lien : proposée seule si elle est la seule de ce site, sinon l'agent choisit
+  function proposerSource() {
+    const m = etatLiseuse.modele;
+    const lien = $("s-lien").value;
+    const site = M.siteDuLien(lien);
+    const trouvees = M.sourcesDuLien(lien, m.sources).sort(parNom);
+    const autres = [...m.sources.values()].filter((s) => s.nom && !trouvees.includes(s)).sort(parNom);
+    const creer = site && M.droits(m.utilisateur).creerSource;
+    const ligne = (s) => `<option value="${s.id}">${esc(s.nom)}</option>`;
+    $("s-source").innerHTML = `<option value="">Hors source suivie</option>`
+      + (creer ? `<option value="nouvelle">Nouvelle source : ${esc(site)}</option>` : "")
+      + (trouvees.length ? `<optgroup label="Sources de ${esc(site)}">${trouvees.map(ligne).join("")}</optgroup>` : "")
+      + (autres.length ? `<optgroup label="${trouvees.length ? "Autres sources" : "Sources"}">${autres.map(ligne).join("")}</optgroup>` : "");
+    if (trouvees.length === 1) $("s-source").value = trouvees[0].id;
+    $("s-aide-source").textContent = !site ? "Proposée d'après le lien." : trouvees.length === 1 ? "Reconnue d'après le lien."
+      : trouvees.length ? `${trouvees.length} sources viennent de ce site : choisissez la bonne.` : "Ce site ne correspond à aucune source connue.";
+    $("s-nom-source").value = site;
+    montrerNouvelleSource();
   }
+  const parNom = (a, b) => a.nom.localeCompare(b.nom, "fr");
+  const montrerNouvelleSource = () => { $("s-nouvelle").hidden = $("s-source").value !== "nouvelle"; };
   async function envoyerSignalement(evenement) {
     evenement.preventDefault();
     const m = etatLiseuse.modele;
     const formulaire = $("formulaire-signaler");
-    const saisie = { lien: $("s-lien").value, titre: $("s-titre").value, pourquoi: $("s-pourquoi").value, axePressenti: $("s-axe").value, extrait: $("s-extrait").value,
+    const saisie = { lien: $("s-lien").value, titre: $("s-titre").value, source: $("s-source").value, nomSource: $("s-nom-source").value, relever: $("s-relever").checked, commentaire: $("s-commentaire").value, axePressenti: $("s-axe").value, extrait: $("s-extrait").value,
       confirmation: !!$("s-confirmation") && $("s-confirmation").checked, question: $("s-question") ? $("s-question").value : "",
       usagesPressentis: [...formulaire.querySelectorAll('input[name="s-usages"]:checked')].map((c) => c.value) };
     if (!montrerErreurs(formulaire, M.controlerSignalement(saisie, m.config))) return;
@@ -862,6 +881,11 @@
       }
     }
     if (connu) return montrerDejaConnu(connu);
+    if (saisie.source === "nouvelle") {
+      const s = await ecrire([M.actionNouvelleSource(saisie)]);
+      if (!s) return ($("s-envoyer").disabled = false);
+      saisie.source = s.retValues[0];
+    }
     const r = await ecrire([M.actionSignalement(saisie)], M.demandeConfirmation(saisie)
       ? "Fiche ajoutée et confirmation demandée : elle passe en tête de la file du référent." : "Fiche ajoutée : vous pouvez la qualifier tout de suite.");
     if (r) {
@@ -998,7 +1022,7 @@
       if (correction) annulerCorrection(correction.parentElement.dataset.rubrique, etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte)); else fermer();
     } });
     $("formulaire-signaler").addEventListener("submit", envoyerSignalement);
-    $("formulaire-signaler").addEventListener("input", (e) => { if (e.target.id === "s-pourquoi") compterPourquoi(); });
+    $("formulaire-signaler").addEventListener("input", (e) => { if (e.target.id === "s-lien") proposerSource(); if (e.target.id === "s-source") montrerNouvelleSource(); });
     // Entrée dans un champ n'envoie pas le signalement : seul le bouton « Ajouter » le fait
     $("formulaire-signaler").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input, select")) e.preventDefault(); });
     $("formulaire-signaler").addEventListener("click", async (e) => {

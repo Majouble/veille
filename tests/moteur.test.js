@@ -57,11 +57,16 @@ eq(M.actionAnnulerConfirmation(5)[3], { Confirmation_demandee: false, Question_c
 eq('Confirmation_demandee' in M.actionSignalement({ lien: 'https://ex.fr/a', pourquoi: 'x', question: ' ' })[3], false, 'ajout sans confirmation : colonne non écrite');
 eq(M.texteAffichable({ texte_integral: 'cfc' }, m.parFiche.get(2)), true, 'cfc couvert');
 eq(M.texteAffichable({ texte_integral: 'licence_ouverte' }, m.parFiche.get(2)), false, 'licence ouverte');
-eq(Object.keys(M.controlerSignalement({ lien: 'exemple.fr', pourquoi: '' }, m.config)), ['lien', 'pourquoi'], 'signalement invalide');
-eq(M.controlerSignalement({ lien: 'https://ex.fr', pourquoi: 'x'.repeat(281) }, m.config).pourquoi, '280 caractères au plus (281 saisis)', 'pourquoi trop long');
+eq(Object.keys(M.controlerSignalement({ lien: 'exemple.fr', source: 'nouvelle', nomSource: ' ' }, m.config)), ['lien', 'source'], 'signalement invalide');
+eq(M.controlerSignalement({ lien: 'https://ex.fr' }, m.config), {}, 'commentaire facultatif');
+const siteDe = (site) => new Map([[1, { id: 1, site }]]);
+eq(['https://www2.assemblee-nationale.fr/x', 'https://localtis.banquedesterritoires.fr/a', 'https://faux-banquedesterritoires.fr/', 'https://fr/', 'pas un lien']
+  .map((l) => [siteDe('http://www2.assemblee-nationale.fr/feeds'), siteDe('https://www.banquedesterritoires.fr/flux')].map((s) => M.sourcesDuLien(l, s).length)),
+  [[1, 0], [0, 1], [0, 0], [1, 1], [0, 0]], 'source reconnue par le site, sous-domaine compris');
+eq(M.actionNouvelleSource({ lien: 'https://www.ex.fr/a/b?c', nomSource: ' Ex ', relever: false })[3], { Nom: 'Ex', Site: 'https://www.ex.fr/', Rythme: 'Quotidien', Licence: 'À vérifier', Active: false }, 'nouvelle source, non relevée par défaut');
 eq(M.actionSignalement({ lien: 'https://www.ex.fr/a', titre: ' Mon titre ', pourquoi: 'x' })[3].Titre, 'Mon titre', 'titre saisi gardé');
-eq(M.actionSignalement({ lien: ' https://www.ex.fr/a ', pourquoi: 'Intéressant', usagesPressentis: ['Formation'], axePressenti: '2', extrait: '' }),
-  ['AddRecord', 'Fiches_veille', null, { Titre: 'Sans titre (ex.fr)', Lien: 'https://www.ex.fr/a', Pourquoi: 'Intéressant', Usages_pressentis: ['L', 'Formation'], Axe_pressenti: 2, Extrait: '', Voie_entree: 'Formulaire', Statut: 'À qualifier' }], 'action signalement');
+eq(M.actionSignalement({ lien: ' https://www.ex.fr/a ', commentaire: 'Intéressant', source: '2', usagesPressentis: ['Formation'], axePressenti: '2', extrait: '' }),
+  ['AddRecord', 'Fiches_veille', null, { Titre: 'Sans titre (ex.fr)', Lien: 'https://www.ex.fr/a', Source: 2, Commentaire_analyste: 'Intéressant', Usages_pressentis: ['L', 'Formation'], Axe_pressenti: 2, Extrait: '', Voie_entree: 'Formulaire', Statut: 'À qualifier' }], 'action signalement');
 const toutes = { qualification_obligatoires: ['resume', 'axe', 'nature', 'publics', 'interet', 'usages', 'droits', 'diffusion', 'commentaire'] };
 eq(Object.keys(M.controlerQualification({ usages: ['Newsletter'] }, toutes)), ['resume', 'axe', 'nature', 'publics', 'interet', 'droits', 'diffusion', 'commentaire'], 'RG-05, tout exigé');
 eq(Object.keys(M.controlerQualification({ usages: ['Newsletter'] }, m.config)), ['axe'], 'RG-05, par défaut : axe seul');

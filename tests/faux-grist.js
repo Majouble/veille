@@ -22,6 +22,7 @@
       for (const k of Object.keys(t)) t[k].splice(i, 1);
       return null;
     }
+    if (type === "BulkUpdateRecord") { id.forEach((n, k) => appliquer(["UpdateRecord", table, n, Object.fromEntries(Object.entries(champs).map(([c, v]) => [c, v[k]]))])); return null; }
     if (type === 'UpdateRecord') {
       const i = t.id.indexOf(id);
       for (const [k, v] of Object.entries(champs)) { if (!t[k]) t[k] = t.id.map(() => null); t[k][i] = v; }

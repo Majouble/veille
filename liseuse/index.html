@@ -39,12 +39,15 @@
       <section class="fil" id="fil" aria-label="Fiches">
         <details class="a-decider" id="a-decider" hidden></details>
         <ol class="cartes" id="cartes"></ol>
+        <div id="blocs" hidden></div>
         <p class="pied-fil" id="pied-fil" aria-live="polite"></p>
       </section>
       <article class="detail" id="detail" aria-label="Fiche ouverte" hidden></article>
     </main>
 
     <p class="message" id="message" role="status" aria-live="polite" hidden></p>
+
+    <p class="message" id="annuler-ecart" role="status" hidden><span></span> <button type="button">Annuler</button></p>
 
     <dialog id="dialogue-signaler" aria-labelledby="titre-signaler">
       <form method="dialog" id="formulaire-signaler" novalidate></form>

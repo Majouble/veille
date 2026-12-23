@@ -1,5 +1,15 @@
 # Journal des versions
 
+## Analyse et source dès l'ajout d'une lecture : liseuse 0.1.0-alpha.22 (23/12/2026)
+
+- « Notre analyse » remplace « Commentaire d'analyste » (colonne Commentaire_analyste) et « Pourquoi cette lecture » : même champ à l'ajout
+  et à la qualification, facultatif, affiché au centre de la fiche dès l'ajout. Un « Pourquoi » déjà saisi est repris si l'analyse est
+  vide ; la colonne Pourquoi n'est plus écrite, rien n'est effacé.
+- Ajout d'une lecture : la source est proposée d'après le site du lien. L'animateur peut créer celle d'un site inconnu ; elle n'est relevée
+  que s'il le demande. La source d'une fiche se corrige au crayon, avec le titre.
+- W1 (« Trier les signalements ») et W1a (« Compléter la fiche ») : le lien d'une lecture ajoutée est noté sans sa source, sinon le premier
+  relevé d'une nouvelle source créerait jusqu'à 100 fiches pour ses articles sans date. Une ligne à changer dans chaque nœud, sans réimport.
+
 ## Tout replier, tout déplier : liseuse 0.1.0-alpha.21 (23/12/2026)
 
 - « À qualifier » : un bouton replie ou déplie tous les blocs d'un coup. Le choix est gardé tant que la page reste ouverte.

@@ -215,6 +215,7 @@ const { servir } = require('./banc.js');
     await q.goto(adresse); await q.waitForSelector('.carte');
     await q.click('.carte >> text=Sans titre (exemple.fr)');
     verif((await q.textContent('.encart.commentaire')).includes('À regarder') && await q.inputValue('#q-commentaire') === 'À regarder', 'ancien « Pourquoi » repris');
+    verif((await q.textContent('.encart.commentaire h3')).trim() === 'Notre analyse', 'libellé unique');
     await q.click('#bouton-signaler');
     await q.fill('#s-lien', 'https://www.meteofrance.com/x');
     await q.screenshot({ path: '/tmp/w/connue.png' });

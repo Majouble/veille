@@ -89,7 +89,7 @@ const fc2 = run(W1, 'Fiches créées', [{ json: { error: { message: 'Forbidden' 
 eq(fc2[0].json.actions2[0][3].Erreur, 'Écriture dans Grist impossible : Forbidden', 'écriture refusée');
 // --- signalements
 sorties['Configuration'][0].json.signalements = [
-  { id: 300, Lien: 'https://www.ex.fr/a?utm_source=x', Titre: '', Extrait: 'x'.repeat(2500), Voie_entree: 'Formulaire', A_traiter: true },
+  { id: 300, Source: 10, Lien: 'https://www.ex.fr/a?utm_source=x', Titre: '', Extrait: 'x'.repeat(2500), Voie_entree: 'Formulaire', A_traiter: true },
   { id: 301, Lien: 'https://ex.fr/b', Titre: 'B', A_traiter: true },
   { id: 302, Lien: 'https://ex.fr/c', A_traiter: true },
   { id: 303, Lien: '', A_traiter: true },

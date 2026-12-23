@@ -23,7 +23,8 @@ for (const f of fiches) {
   }
   if (connu) actions.push(['UpdateRecord', 'Liens_vus', connu.id, { Fiche: f.fiche_id, Suite: 'Fiche créée' }]);
   else {
-    actions.push(['AddRecord', 'Liens_vus', null, { Identifiant: f.lien_normalise, Lien: f.lien_normalise, Source: f.source, Vu_le: maintenant, Suite: 'Fiche créée', Fiche: f.fiche_id }]);
+    // Pas de Source : une ligne qui la porte ferait croire que la source a déjà été relevée (premier relevé, voir trier.js)
+    actions.push(['AddRecord', 'Liens_vus', null, { Identifiant: f.lien_normalise, Lien: f.lien_normalise, Source: 0, Vu_le: maintenant, Suite: 'Fiche créée', Fiche: f.fiche_id }]);
     parLien.set(f.lien_normalise, { id: -1, fiche: f.fiche_id }); // deux signalements du même lien dans le même envoi
   }
   lecture.push(f);

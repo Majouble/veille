@@ -365,7 +365,7 @@
   const MANQUES = {
     resume: "Le résumé est obligatoire", axe: "Choisissez un axe", nature: "Choisissez une nature", publics: "Cochez au moins un public",
     interet: "Choisissez un intérêt", usages: "Cochez au moins un usage", droits: "Choisissez les droits", diffusion: "Choisissez une diffusion",
-    commentaire: "Le commentaire d'analyste est obligatoire pour la newsletter",
+    commentaire: "L'analyse est obligatoire pour la newsletter",
   };
   function obligatoires(config) {
     const l = config.qualification_obligatoires;

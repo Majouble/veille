@@ -13,7 +13,7 @@ const lienFiche = normaliserLien(f.lien, ctx.config.dedoublonnage.parametres_sui
 if (x.canonique && x.canonique !== lienFiche && !r.error) {
   const connu = (r.records || [])[0];
   if (connu && connu.fields.Fiche && connu.fields.Fiche !== f.fiche_id) maj.Canonique_de = connu.fields.Fiche;
-  else if (!connu) actions.push(['AddRecord', 'Liens_vus', null, { Identifiant: x.canonique, Lien: x.canonique, Source: f.source || 0, Vu_le: maintenant, Suite: 'Fiche créée', Fiche: f.fiche_id }]);
+  else if (!connu) actions.push(['AddRecord', 'Liens_vus', null, { Identifiant: x.canonique, Lien: x.canonique, Source: f.a_la_demande ? 0 : f.source || 0, Vu_le: maintenant, Suite: 'Fiche créée', Fiche: f.fiche_id }]);
 }
 actions.unshift(['UpdateRecord', 'Fiches_veille', f.fiche_id, maj]);
 // Un texte lu sur la page n'est jamais remplacé par un simple extrait, ni un texte fourni par un agent par un texte plus court.

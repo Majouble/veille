@@ -13,7 +13,9 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.21 (23/12/2026)";
+  const ANALYSE = "Notre analyse"; // libellé de la colonne Commentaire_analyste, partout dans la liseuse
+  const AIDE_ANALYSE = "(ce que cela change pour nos publics)";
+  const VERSION = "0.1.0-alpha.22 (23/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -577,8 +579,8 @@
     },
     extrait: { vue: extraitHtml, saisie: (f) => zoneSaisie(M.nettoyerTexte(f.extrait), "Extrait"), lire: (z) => ({ champs: { extrait: valeur(z, "texte") } }) },
     commentaire: {
-      vue: (f) => (f.commentaire ? `<section class="encart commentaire"><h3>Commentaire d'analyste ${f.statut === S.aQualifier ? "" : crayon("commentaire", "le commentaire", f)}</h3>${paragraphes(f.commentaire)}</section>` : ""),
-      saisie: (f) => zoneSaisie(f.commentaire, "Commentaire d'analyste"), lire: (z) => ({ champs: { commentaire: valeur(z, "texte") } }),
+      vue: (f) => (f.commentaire ? `<section class="encart commentaire"><h3>${ANALYSE} ${f.statut === S.aQualifier ? "" : crayon("commentaire", "l'analyse", f)}</h3>${paragraphes(f.commentaire)}</section>` : ""),
+      saisie: (f) => zoneSaisie(f.commentaire, ANALYSE), lire: (z) => ({ champs: { commentaire: valeur(z, "texte") } }),
     },
     cites: {
       vue: (f) => { const { cites } = texteCharge(f); return cites.length ? `<section class="encart cites" id="articles-cites"><h3>Articles cités (${cites.length}) ${crayon("cites", "les articles cités", f)}</h3><ul>${cites.map((c) => `<li><a href="${esc(c.lien)}" target="_blank" rel="noopener noreferrer">${esc(c.nom)} ↗</a></li>`).join("")}</ul></section>` : ""; },
@@ -675,7 +677,6 @@
   /* ---------- Qualification (contributeurs, référents et animateur) ---------- */
   const cases = (nom, valeurs, choisies) => `<div class="cases">${valeurs.map(([v, libelle]) =>
     `<label><input type="checkbox" name="${nom}" value="${esc(v)}"${choisies.map(String).includes(String(v)) ? " checked" : ""}>${esc(libelle)}</label>`).join("")}</div>`;
-  const COMMENTAIRE = "Commentaire d'analyste (le « et alors ? » pour nos publics)"; // même libellé à l'ajout et à la qualification
   function qualificationHtml(f) {
     const m = etatLiseuse.modele;
     const V = M.VALEURS;
@@ -709,7 +710,7 @@
       <fieldset class="champ" data-champ="usages"><legend>Usages${marque("usages")}</legend>${cases("usages", V.usages.map((u) => [u, u]), f.usages.length ? f.usages : f.usagesPressentis)}<span class="erreur" data-erreur="usages"></span></fieldset>
       <fieldset class="champ"><legend>Tags</legend>${cases("tags", tagsValides.map((g) => [g.id, g.libelle]), f.tags)}
         <div class="actions"><input id="q-nouveau-tag" placeholder="Proposer un tag" aria-label="Proposer un tag"><button type="button" class="secondaire" data-geste="proposer-tag">Proposer</button></div></fieldset>
-      ${champ("commentaire", COMMENTAIRE, `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
+      ${champ("commentaire", `${ANALYSE} ${AIDE_ANALYSE}`, `<textarea id="q-commentaire" rows="3">${esc(f.commentaire || "")}</textarea>`)}
       ${attente ? "" : `<div class="actions decision">
         <button type="button" class="retenir" data-geste="retenir">${f.statut === S.retenu ? "Enregistrer la qualification" : aConfirmer ? "Confirmer et retenir" : "Retenir"}</button>
         <span class="espace"></span>
@@ -828,7 +829,7 @@
         <p class="aide">Sans cette case, la source est enregistrée mais n'alimente pas la veille.</p></div>
       <label class="champ"><span>Axe</span><select id="s-axe">${options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), "", "Je ne sais pas")}</select></label>
       <fieldset class="champ"><legend>Usages</legend>${cases("s-usages", M.VALEURS.usages.map((u) => [u, u]), [])}</fieldset>
-      <label class="champ"><span>${COMMENTAIRE}, facultatif</span><textarea id="s-commentaire" rows="3"></textarea></label>
+      <label class="champ"><span>${ANALYSE} ${AIDE_ANALYSE}, facultatif</span><textarea id="s-commentaire" rows="3"></textarea></label>
       <label class="champ"><span>Extrait ou texte collé (article payant, page imprimée)</span><textarea id="s-extrait" rows="4"></textarea></label>
       ${m.confirmationInstallee ? `<label class="case-seule"><input type="checkbox" id="s-confirmation">Demander confirmation au référent de l'axe</label>
       <label class="champ"><span>Question au référent (facultative)</span><textarea id="s-question" rows="2"></textarea></label>` : ""}

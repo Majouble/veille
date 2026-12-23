@@ -24,7 +24,18 @@ function proprietaire(sansLecture) {
   if (sansLecture) for (const k of Object.keys(t.Lectures)) t.Lectures[k] = [];
   return t;
 }
+// ?faibles : quatre articles jugés d'intérêt faible par Albert
+function faibles() {
+  const t = JSON.parse(JSON.stringify(tables)); const f = t.Fiches_veille; const modele = f.id.indexOf(6);
+  for (const k of ['IA_statut', 'IA_base', 'IA_score', 'IA_resume']) f[k] = f.id.map(() => null);
+  for (let i = 0; i < 4; i++) {
+    for (const k of Object.keys(f)) f[k].push(f[k][modele]);
+    Object.entries({ id: 200 + i, Titre: 'Faible ' + i, IA_statut: 'Proposée', IA_base: 'Texte', IA_score: 1, IA_resume: 'Résumé ' + i }).forEach(([k, v]) => { f[k][f[k].length - 1] = v; });
+  }
+  return t;
+}
 function tablesPour(url) {
+  if (url.includes('faibles')) return faibles();
   if (url.includes('beaucoup')) return beaucoup();
   if (url.includes('proprietaire')) return proprietaire(url.includes('sanslecture'));
   if (url.includes('auteur') || url.includes('tiers')) return demande(url.includes('auteur') ? 7 : 1);

@@ -49,9 +49,13 @@
     periodes: [{ jours: 7, libelle: "7 derniers jours" }, { jours: 30, libelle: "30 derniers jours" },
       { jours: 90, libelle: "3 derniers mois" }, { jours: 365, libelle: "12 derniers mois" }, { jours: 0, libelle: "Toute la période" }],
   };
+  // Jour montré sur la carte (aaaa-mm-jj) : publication, colonne Date rangée à minuit UTC ; à défaut collecte, à l'heure de Paris
+  const jourParis = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+  const jourAffiche = (f) => (f.datePublication ? new Date(f.datePublication * 1000).toISOString().slice(0, 10) : f.collecteLe ? jourParis.format(new Date(f.collecteLe * 1000)) : "");
+  const VOIES_HUMAINES = ["Formulaire", "Manuel"];
   const DEFAUTS = {
     publics: [], natures: ["Réglementaire et normatif", "Opérationnel", "Stratégique et analyse"], texte_integral: "toutes",
-    liseuse: { lot_cartes: 30, periode_jours: 30 }, signalement: { pourquoi_max: 280, extrait_en_contenu: 2000 },
+    liseuse: { lot_cartes: 30, periode_jours: 30, articles_bruts: false }, signalement: { pourquoi_max: 280, extrait_en_contenu: 2000 },
     dedoublonnage: { parametres_suivi: ["utm_", "xtor", "at_", "fbclid", "gclid"] },
     qualification_obligatoires: ["axe"],
     traitements: { extraction: true, prequalification: false }, extraction: { plafond_caracteres: 100000 },
@@ -182,8 +186,15 @@
       };
       const theme = f[F.iaThemeAbsent] || "";
       fiche.themeAbsent = axes.some((a) => a.actif && cleLibelle(a.nom) === cleLibelle(theme)) ? "" : theme;
-      fiche.nomAxe = (parAxe.get(fiche.axeFile) || {}).nom || "";
+      // Sans axe choisi par une personne, celui d'Albert sert à ranger la fiche ; les droits, eux, ne suivent que Axe_file
+      fiche.axeRange = fiche.axeFile || (fiche.ia ? fiche.ia.axe : 0);
+      fiche.axeParIa = !fiche.axeFile && !!fiche.axeRange;
+      fiche.niveau = VALEURS.interets.indexOf(fiche.interet || (fiche.ia ? fiche.ia.interet : "")) + 1; // 0 : aucun avis
+      fiche.parEquipe = VOIES_HUMAINES.includes(fiche.voie);
+      fiche.nomAxe = (parAxe.get(fiche.axeRange) || {}).nom || "";
       fiche.lecture = lectures.get(fiche.id) || null;
+      fiche.nomSource = source ? source.nom : "";
+      fiche.jour = jourAffiche(fiche);
       fiche.dateTri = fiche.collecteLe || fiche.datePublication || 0;
       fiche.recherche = normaliserTexte([fiche.titre, fiche.extrait, fiche.resume, fiche.commentaire, fiche.ia ? fiche.ia.resume : "", fiche.libellesTags.join(" "), source ? source.nom : ""].join(" "));
       return fiche;
@@ -236,27 +247,46 @@
     const S = VALEURS.statuts;
     const u = modele.utilisateur;
     const now = maintenant || Math.floor(Date.now() / 1000);
+    const file = etat.onglet === "qualifier";
     let res = modele.fiches.filter((f) => f.statut !== S.rejete); // RG-18 : jamais les fiches rejetées
-    if (etat.onglet === "sujets") res = res.filter((f) => u && u.axesSuivis.includes(f.axeFile));
-    else if (etat.onglet === "favoris") res = res.filter((f) => f.lecture && f.lecture.favori);
-    else if (etat.onglet === "qualifier") res = res.filter((f) => f.statut === S.aQualifier && droits(u, f).qualifier);
-    if (etat.statut === "qualifiees") res = res.filter((f) => f.statut === S.retenu || f.statut === S.archive);
-    else if (etat.statut === "aqualifier") res = res.filter((f) => f.statut === S.aQualifier);
-    else if (etat.statut === "confirmation") res = res.filter((f) => f.confirmation);
-    if (etat.axe) res = res.filter((f) => f.axeFile === Number(etat.axe));
-    if (etat.nature) res = res.filter((f) => f.nature === etat.nature);
-    if (etat.tag) res = res.filter((f) => f.tags.includes(Number(etat.tag)));
-    if (etat.public) res = res.filter((f) => f.publics.includes(etat.public));
+    if (file) res = res.filter((f) => f.statut === S.aQualifier && droits(u, f).qualifier);
+    else { // le fonds : lire d'un côté, trier de l'autre ; un favori reste toujours trouvable
+      if (etat.favoris) res = res.filter((f) => f.lecture && f.lecture.favori);
+      else if (!modele.config.liseuse.articles_bruts) res = res.filter((f) => f.statut !== S.aQualifier);
+      if (etat.sujets) res = res.filter((f) => u && u.axesSuivis.includes(f.axeRange));
+    }
+    if (etat.axe) res = res.filter((f) => f.axeRange === Number(etat.axe));
+    if (etat.source) res = res.filter((f) => f.source && f.source.id === Number(etat.source));
+    if (etat.interet) res = res.filter((f) => f.niveau === Number(etat.interet));
     if (etat.typeSource) res = res.filter((f) => f.source && f.source.typeSource === etat.typeSource);
+    if (!file) { // rubriques vides avant la qualification
+      if (etat.nature) res = res.filter((f) => f.nature === etat.nature);
+      if (etat.tag) res = res.filter((f) => f.tags.includes(Number(etat.tag)));
+      if (etat.public) res = res.filter((f) => f.publics.includes(etat.public));
+    }
     if (Number(etat.periode) > 0) res = res.filter((f) => f.dateTri >= now - Number(etat.periode) * 86400);
     const mots = normaliserTexte(etat.recherche).split(" ").filter(Boolean);
     if (mots.length) res = res.filter((f) => mots.every((m) => f.recherche.includes(m)));
-    const file = etat.onglet === "qualifier";
-    const sens = file ? 1 : -1; // file : les plus anciennes d'abord
-    // file : confirmations demandées à la personne, puis fiches de ses axes, puis les autres
-    const rang = (f) => (!file ? 0 : !estConfiee(u, f) ? 2 : f.confirmation ? 0 : 1);
-    return res.sort((a, b) => rang(a) - rang(b) || sens * (a.dateTri - b.dateTri) || sens * (a.id - b.id));
+    return res.sort(parJourPuisSource);
   }
+  // Du jour le plus récent au plus ancien ; dans la journée, par source (ordre alphabétique, sans source à la fin)
+  const alphabetique = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
+  const parJourPuisSource = (a, b) => (a.jour < b.jour ? 1 : a.jour > b.jour ? -1 : 0)
+    || !a.nomSource - !b.nomSource || alphabetique.compare(a.nomSource, b.nomSource) || b.dateTri - a.dateTri || b.id - a.id;
+
+  // À qualifier, en blocs. Une fiche ajoutée par une personne n'est jamais rangée d'après l'avis d'Albert.
+  const BLOCS = [
+    { cle: "confirmer", titre: "À confirmer par vous" }, { cle: "equipe", titre: "Ajoutées par l'équipe" },
+    { cle: "fort", titre: "Intérêt fort" }, { cle: "moyen", titre: "Intérêt moyen" },
+    { cle: "sansavis", titre: "Sans avis d'Albert" }, { cle: "faible", titre: "Intérêt faible" },
+    { cle: "attente", titre: "En attente d'un référent" },
+  ];
+  function blocDe(u, f) {
+    if (f.confirmation) return estConfiee(u, f) ? "confirmer" : "attente";
+    if (f.parEquipe) return "equipe";
+    return ["sansavis", "faible", "moyen", "fort"][f.niveau];
+  }
+  const blocs = (modele, fiches) => BLOCS.map((b) => ({ ...b, fiches: fiches.filter((f) => blocDe(modele.utilisateur, f) === b.cle) })).filter((b) => b.fiches.length);
 
   // RG-19 : le texte intégral s'affiche selon veille.texte_integral
   // Texte récupéré sur une page : sans les puces vides ni les liens de partage qui l'entourent
@@ -340,6 +370,10 @@
     ["UpdateRecord", TABLES.fiches, ficheId, { ...champsQualification(q), ...(retenir ? { [F.statut]: VALEURS.statuts.retenu, [F.motifRejet]: "" } : {}), ...(issue ? { [F.iaStatut]: issue } : {}) }];
   const actionRejet = (ficheId, motif, issue) => ["UpdateRecord", TABLES.fiches, ficheId,
     { [F.statut]: VALEURS.statuts.rejete, [F.motifRejet]: motif, ...(issue ? { [F.iaStatut]: issue } : {}) }];
+  // Bloc « Intérêt faible » : garder une fiche la remonte en intérêt moyen ; les autres sont rejetées ensemble
+  const actionGarder = (ficheId) => ["UpdateRecord", TABLES.fiches, ficheId, { [F.interet]: VALEURS.interets[1] }];
+  const actionEcarter = (fiches) => ["BulkUpdateRecord", TABLES.fiches, fiches.map((f) => f.id), {
+    [F.statut]: fiches.map(() => VALEURS.statuts.rejete), [F.motifRejet]: fiches.map(() => "Sans intérêt") }];
   // Validée si l'agent a repris quelque chose de la proposition, même corrigé ensuite ; q absent : fiche rejetée
   function issueProposition(fiche, q, reprise) {
     if (!fiche.ia) return "";
@@ -372,7 +406,7 @@
 
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
-    fichesAffichees, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
+    fichesAffichees, blocs, actionGarder, actionEcarter, texteAffichable, nettoyerTexte, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
     actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
     trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, pageARelire, actionRedemanderIa, actionsTexteFourni,
   };

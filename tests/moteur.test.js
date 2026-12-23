@@ -6,18 +6,43 @@ const m = M.preparer(t);
 eq([m.config.liseuse.lot_cartes, m.config.liseuse.periode_jours, m.config.publics.length], [3, 30, 4], 'config fusionnée');
 eq([m.utilisateur.role, m.utilisateur.axesSuivis, m.utilisateur.axesReferent], ['Contributeur', [1, 2], [2]], 'utilisateur');
 const ids = (e) => M.fichesAffichees(m, { periode: 0, ...e }, maintenant).map((f) => f.id);
-eq(ids({ onglet: 'fonds' }), [5, 1, 2, 6, 4], 'tout le fonds, jamais rejetée, plus récent d’abord');
-eq(ids({ onglet: 'sujets' }), [1, 2, 6], 'mes sujets');
-eq(ids({ onglet: 'favoris' }), [1], 'favoris');
-eq(ids({ onglet: 'qualifier' }), [2, 6, 5], 'file : confirmations pour moi, mes axes, puis les autres');
+eq(ids({ onglet: 'fonds' }), [1, 4], 'fonds : retenues et archivées seulement, plus récent d’abord');
+eq(ids({ onglet: 'fonds', sujets: '1' }), [1], 'fonds : mes sujets');
+eq(ids({ onglet: 'fonds', favoris: '1' }), [1], 'fonds : favoris');
+eq(ids({ onglet: 'fonds', sujets: '1', favoris: '1', axe: '3' }), [], 'filtres cumulés');
+eq(ids({ onglet: 'qualifier' }).sort(), [2, 5, 6], 'à qualifier : sans rejetée ni retenue');
+eq(ids({ onglet: 'qualifier', nature: 'Opérationnel', sujets: '1' }).sort(), [2, 5, 6], 'à qualifier : les filtres du fonds ne jouent pas');
+eq(ids({ onglet: 'qualifier', source: '2' }).sort(), [2, 6], 'filtre source');
+{
+  // Fonds avec articles bruts (Config), favori non qualifié, tri, blocs et avis d'Albert
+  const bruts = M.preparer({ ...t, config: { id: [1], Cle: ['veille.liseuse'], Valeur: ['{"articles_bruts": true}'] } });
+  eq(M.fichesAffichees(bruts, { onglet: 'fonds', periode: 0 }, maintenant).length, 5, 'articles_bruts : tout sauf les rejetées');
+  const midi = Date.UTC(2026, 11, 10, 11) / 1000, J = 86400;
+  const lignes = [
+    { id: 1, Source: 2, Collecte_le: midi, IA_score: 3 }, { id: 2, Source: 3, Collecte_le: midi + 3600, IA_score: 1, IA_axe: 3 }, { id: 3, Source: 3, Collecte_le: midi, IA_score: 2 },
+    { id: 4, Source: 1, Collecte_le: midi + J, IA_score: 1 }, { id: 5, Source: 0, Collecte_le: midi + 7200, IA_score: 1, Voie_entree: 'Formulaire' },
+    { id: 6, Source: 1, Collecte_le: midi + 2 * J, Date_publication: Date.UTC(2026, 11, 9) / 1000, IA_score: 1, IA_base: 'Titre seul' },
+    { id: 7, Source: 3, Collecte_le: midi + 3600, IA_score: 1, Interet: '2 Moyen' }, { id: 8, Source: 2, Collecte_le: midi, Confirmation_demandee: true, Axe_file: 2, IA_score: 1 },
+    { id: 9, Source: 2, Collecte_le: midi, Confirmation_demandee: true, Axe_file: 3, IA_score: 3 }];
+  const cles = ['id', 'Source', 'Collecte_le', 'Date_publication', 'Voie_entree', 'IA_score', 'IA_axe', 'IA_base', 'Interet', 'Confirmation_demandee', 'Axe_file'];
+  const fiches = Object.fromEntries(cles.map((c) => [c, lignes.map((l) => l[c] ?? (c === 'IA_base' ? 'Texte' : null))]));
+  fiches.Statut = lignes.map(() => 'À qualifier'); fiches.IA_statut = lignes.map(() => 'Proposée');
+  const x = M.preparer({ ...t, fiches, lectures: { id: [1], Fiche: [4], Favori: [true] } });
+  const liste = M.fichesAffichees(x, { onglet: 'qualifier', periode: 0 }, midi + 3 * J);
+  eq(liste.map((f) => f.id), [4, 7, 2, 3, 9, 8, 1, 5, 6], 'tri : jour affiché décroissant, puis source alphabétique, sans source à la fin');
+  eq(M.blocs(x, liste).map((b) => [b.cle, b.fiches.map((f) => f.id)]), [['confirmer', [8]], ['equipe', [5]], ['fort', [1]], ['moyen', [7, 3]], ['sansavis', [6]], ['faible', [4, 2]], ['attente', [9]]],
+    'blocs : une lecture ajoutée par une personne n\'est jamais « faible », un titre seul est sans avis, l\'intérêt d\'une personne prime');
+  eq([x.parFiche.get(2).nomAxe, x.parFiche.get(2).axeParIa, M.droits({ ...x.utilisateur, role: 'Lecteur', axesReferent: [3] }, x.parFiche.get(2)).qualifier], ['Cybersécurité', true, false], 'axe d\'Albert : range la fiche, sans donner de droit');
+  eq(M.fichesAffichees(x, { onglet: 'fonds', favoris: '1', periode: 0 }, midi + 3 * J).map((f) => f.id), [4], 'un favori non qualifié reste trouvable');
+  eq(M.fichesAffichees(x, { onglet: 'qualifier', interet: '2', periode: 0 }, midi + 3 * J).map((f) => f.id), [7, 3], 'filtre intérêt');
+  eq(M.actionEcarter([x.parFiche.get(4), x.parFiche.get(2)]), ['BulkUpdateRecord', 'Fiches_veille', [4, 2], { Statut: ['Rejeté', 'Rejeté'], Motif_rejet: ['Sans intérêt', 'Sans intérêt'] }], 'écarter en une fois');
+}
 eq(M.confirmationsPourMoi(m).map((f) => f.id), [2], 'confirmation pour le référent');
 eq([M.attendConfirmation(m.utilisateur, m.parFiche.get(2)), M.attendConfirmation({ ...m.utilisateur, axesReferent: [] }, m.parFiche.get(2)), M.attendConfirmation({ ...m.utilisateur, role: 'Animateur', axesReferent: [] }, m.parFiche.get(2))], [false, true, true], 'le référent confirme, les autres attendent');
 eq(M.confirmationsPourMoi({ ...m, utilisateur: { ...m.utilisateur, axesReferent: [] } }), [], 'confirmation : pas pour un non-référent');
-eq(ids({ onglet: 'fonds', statut: 'qualifiees' }), [1, 4], 'statut qualifiées');
-eq(ids({ onglet: 'fonds', statut: 'aqualifier' }), [5, 2, 6], 'statut à qualifier');
 eq(ids({ onglet: 'fonds', recherche: 'ECOLES somme' }), [1], 'recherche sans accents ni casse');
 eq(ids({ onglet: 'fonds', recherche: 'inondation' }), [1], 'recherche dans les tags');
-eq(ids({ onglet: 'fonds', periode: 30 }), [5, 1, 2, 6], 'période 30 jours');
+eq(ids({ onglet: 'fonds', periode: 30 }), [1], 'période 30 jours');
 eq(ids({ onglet: 'fonds', axe: '3' }), [4], 'filtre axe');
 eq(ids({ onglet: 'fonds', typeSource: 'Institutionnel' }), [1, 4], 'type de source');
 const f2 = m.parFiche.get(2), f5 = m.parFiche.get(5), f4 = m.parFiche.get(4);

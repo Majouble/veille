@@ -1,5 +1,18 @@
 # Journal des versions
 
+## Fil de la liseuse : trier d'un côté, lire de l'autre, liseuse 0.1.0-alpha.18 (23/12/2026)
+
+- Deux onglets : « À qualifier », puis « Tout le fonds ». « Mes sujets » et « Favoris » deviennent deux filtres du fonds, cumulables.
+- « Tout le fonds » ne montre plus que les fiches retenues ou archivées. Pour y remettre les fiches non qualifiées : `articles_bruts` à `true`
+  dans `veille.liseuse`. Un favori reste trouvable même s'il n'est pas qualifié.
+- « À qualifier » est rangé en blocs : à confirmer par vous, ajoutées par l'équipe, intérêt fort, moyen, sans avis d'Albert, faible, en attente
+  d'un référent. L'intérêt choisi par une personne prime sur celui d'Albert ; une lecture ajoutée par une personne n'est jamais classée « faible ».
+- Bloc « Intérêt faible » : replié, en liste serrée. « Garder » passe la fiche en intérêt moyen ; « Écarter ces fiches » rejette le reste avec le
+  motif « Sans intérêt ». Rien n'est écrit pendant 8 secondes, le temps d'annuler : une fiche rejetée devient illisible pour un contributeur.
+- Tri partout : jour affiché sur la carte, du plus récent au plus ancien, puis source par ordre alphabétique.
+- L'axe proposé par Albert sert à ranger et à filtrer une fiche sans axe ; il ne donne aucun droit.
+- Nouveaux filtres : source et intérêt. Le filtre « Statut » disparaît, les blocs et les onglets le remplacent.
+
 ## Lettres d'information reçues par mail : W1c, administration 0.1.0-alpha.11, modèle 0.4.9 (23/12/2026)
 
 - Nouveau workflow W1c : lit la boîte de veille (IMAP), reconnaît la source à l'adresse de l'expéditeur (`Sources.Adresse_expediteur` :

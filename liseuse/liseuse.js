@@ -13,7 +13,7 @@
 (function () {
   "use strict";
 
-  const VERSION = "0.1.0-alpha.17 (23/12/2026)";
+  const VERSION = "0.1.0-alpha.18 (23/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -22,7 +22,10 @@
   const etatLiseuse = {
     modele: null,
     onglet: null,
-    filtres: { recherche: "", statut: "", axe: "", nature: "", tag: "", public: "", typeSource: "", periode: null },
+    filtres: { recherche: "", sujets: "", favoris: "", axe: "", source: "", interet: "", nature: "", tag: "", public: "", typeSource: "", periode: null },
+    blocsOuverts: {}, // À qualifier : blocs dépliés ou repliés par la personne
+    lotsBlocs: {}, // combien de cartes montrées dans chaque bloc
+    ecartees: null, // { fiches, ids, minuteur } : rejet groupé, écrit après le délai laissé pour annuler
     affichees: [], // fiches du fil, dans l'ordre
     nbAffichees: 0, // combien sont déjà dans la page (défilement continu)
     ouverte: 0, // fiche ouverte
@@ -125,29 +128,33 @@
   function premiereOuverture() {
     const m = etatLiseuse.modele;
     const pref = stockage.lireJSON(CLE_PREFERENCES, {}) || {};
-    Object.assign(etatLiseuse.filtres, pref.filtres || {});
+    for (const [cle, v] of Object.entries(pref.filtres || {})) if (cle in etatLiseuse.filtres) etatLiseuse.filtres[cle] = v;
     if (etatLiseuse.filtres.periode === null) etatLiseuse.filtres.periode = String(m.config.liseuse.periode_jours);
+    if (["sujets", "favoris"].includes(pref.onglet)) etatLiseuse.filtres[pref.onglet] = "1"; // onglets d'avant l'alpha.18, devenus des filtres du fonds
     const onglets = ongletsDisponibles().map((o) => o.cle);
-    etatLiseuse.onglet = onglets.includes(pref.onglet) ? pref.onglet : m.utilisateur.axesSuivis.length ? "sujets" : "fonds";
+    etatLiseuse.onglet = onglets.includes(pref.onglet) ? pref.onglet : pref.onglet ? "fonds" : onglets[0];
   }
   const memoriser = () => stockage.ecrireJSON(CLE_PREFERENCES, { onglet: etatLiseuse.onglet, filtres: { ...etatLiseuse.filtres, recherche: "" } });
 
   /* ---------- Onglets et filtres ---------- */
   function ongletsDisponibles() {
     const u = etatLiseuse.modele.utilisateur;
-    const liste = [{ cle: "sujets", libelle: "Mes sujets" }, { cle: "fonds", libelle: "Tout le fonds" }, { cle: "favoris", libelle: "Mes favoris" }];
-    if (M.droits(u, null).fileAQualifier) liste.push({ cle: "qualifier", libelle: "À qualifier" });
-    return liste;
+    return [...(M.droits(u, null).fileAQualifier ? [{ cle: "qualifier", libelle: "À qualifier" }] : []), { cle: "fonds", libelle: "Tout le fonds" }];
   }
   function rendreOnglets() {
     const m = etatLiseuse.modele;
-    const enAttente = M.fichesAffichees(m, { onglet: "qualifier", periode: 0 }).length;
+    const enAttente = M.fichesAffichees(m, { onglet: "qualifier", periode: 0 }).length - (etatLiseuse.ecartees ? etatLiseuse.ecartees.fiches.length : 0);
     const confirmations = M.confirmationsPourMoi(m).length;
     const enCours = M.confirmationsEnAttente(m).length;
     const precisions = [confirmations ? `${confirmations} à confirmer` : "", enCours ? `${enCours} en attente de confirmation` : ""].filter(Boolean).join(" et ");
     $("onglets").innerHTML = ongletsDisponibles().map((o) =>
       `<button type="button" role="tab" data-onglet="${o.cle}" aria-selected="${o.cle === etatLiseuse.onglet}">${esc(o.libelle)}${
         o.cle === "qualifier" ? `<span class="nombre">(${enAttente}${precisions ? `, dont ${precisions}` : ""})</span>` : ""}</button>`).join("");
+    montrerOnglet();
+  }
+  function montrerOnglet() { // téléphone : l'onglet choisi peut être hors de l'écran
+    const b = $("onglets").querySelector('[aria-selected="true"]');
+    if (b) $("onglets").scrollLeft = b.offsetLeft - $("onglets").offsetLeft - 16;
   }
   function options(liste, valeur, tous) {
     return `<option value="">${esc(tous)}</option>` + liste.map(([v, libelle]) =>
@@ -156,21 +163,29 @@
   function rendreFiltres() {
     const m = etatLiseuse.modele;
     const f = etatLiseuse.filtres;
+    const file = etatLiseuse.onglet === "qualifier"; // nature, tags et publics se choisissent en qualifiant
     const typesSource = [...new Set([...m.sources.values()].map((s) => s.typeSource).filter(Boolean))].sort();
     const champ = (cle, libelle, html) => `<label><span class="lecteur-ecran">${libelle}</span><select data-filtre="${cle}" aria-label="${libelle}">${html}</select></label>`;
     $("filtres").innerHTML = [
-      champ("statut", "Statut", options([["qualifiees", "Qualifiées"], ["aqualifier", "À qualifier"], ...(m.confirmationInstallee ? [["confirmation", "Confirmation demandée"]] : [])], f.statut, "Statut : toutes")),
       champ("axe", "Axe", options(m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), f.axe, "Tous les axes")),
-      champ("nature", "Nature", options(m.config.natures.map((n) => [n, n]), f.nature, "Toutes les natures")),
+      champ("source", "Source", options([...m.sources.values()].filter((x) => x.nom).sort((a, b) => a.nom.localeCompare(b.nom, "fr")).map((x) => [x.id, x.nom]), f.source, "Toutes les sources")),
+      champ("interet", "Intérêt", options([[3, "Intérêt fort"], [2, "Intérêt moyen"], [1, "Intérêt faible"]], f.interet, "Tous les intérêts")),
+      ...(file ? [] : [champ("nature", "Nature", options(m.config.natures.map((n) => [n, n]), f.nature, "Toutes les natures")),
       champ("tag", "Tag", options(m.tags.filter((g) => g.statut === "Validé").map((g) => [g.id, g.libelle]), f.tag, "Tous les tags")),
-      champ("public", "Public", options(m.config.publics.map((p) => [p, p]), f.public, "Tous les publics")),
+      champ("public", "Public", options(m.config.publics.map((p) => [p, p]), f.public, "Tous les publics"))]),
       champ("typeSource", "Type de source", options(typesSource.map((t) => [t, t]), f.typeSource, "Tous les types de source")),
       champ("periode", "Période", M.VALEURS.periodes.map((p) => `<option value="${p.jours}"${String(p.jours) === String(f.periode) ? " selected" : ""}>${esc(p.libelle)}</option>`).join("")),
     ].join("");
   }
 
+  // Fonds : deux filtres à portée de main, cumulables
+  function rendreRapides() {
+    $("rapides").hidden = etatLiseuse.onglet !== "fonds";
+    $("rapides").innerHTML = [["sujets", "Mes sujets"], ["favoris", "Favoris"]].map(([cle, libelle]) =>
+      `<button type="button" data-rapide="${cle}" aria-pressed="${!!etatLiseuse.filtres[cle]}">${libelle}</button>`).join("");
+  }
   function compterFiltres() {
-    const n = Object.entries(etatLiseuse.filtres).filter(([k, v]) => !["recherche", "periode"].includes(k) && v).length;
+    const n = Object.entries(etatLiseuse.filtres).filter(([k, v]) => !["recherche", "periode", "sujets", "favoris", ...(etatLiseuse.onglet === "qualifier" ? ["nature", "tag", "public"] : [])].includes(k) && v).length;
     const periode = M.VALEURS.periodes.find((p) => String(p.jours) === String(etatLiseuse.filtres.periode));
     $("bouton-filtres").textContent = `Filtres${n ? ` (${n})` : ""}${periode ? " · " + periode.libelle : ""}`;
     $("bouton-filtres").classList.toggle("actif", n > 0);
@@ -183,18 +198,18 @@
   }
   // Une couleur par axe, selon son rang dans la table Axes (huit teintes, puis on recommence) ; le nom reste toujours écrit
   function classeAxe(f) {
-    const rang = etatLiseuse.modele.axes.findIndex((a) => a.id === (f.axe || f.axePressenti));
+    const rang = etatLiseuse.modele.axes.findIndex((a) => a.id === (f.axe || f.axeRange));
     return rang < 0 ? "axe-aucun" : "axe-" + (rang % 8);
   }
   function pucesFiche(f) {
     const p = [];
     if (f.statut === S.aQualifier) {
       const u = etatLiseuse.modele.utilisateur;
-      if (!f.confirmation) p.push('<span class="puce attente">À qualifier</span>');
+      if (!f.confirmation) { if (etatLiseuse.onglet !== "qualifier") p.push('<span class="puce attente">À qualifier</span>'); }
       else if (M.aDemandeConfirmation(u, f)) p.push('<span class="puce en-cours">Votre demande de confirmation est en cours</span>');
       else if (M.attendConfirmation(u, f)) p.push('<span class="puce en-cours">En attente de confirmation</span>');
-      else p.push('<span class="puce confirmation">À confirmer par vous</span>');
-      if (f.nomAxe) p.push(`<span class="puce axe pressenti ${classeAxe(f)}">Axe pressenti : ${esc(f.nomAxe)}</span>`);
+      else if (etatLiseuse.onglet !== "qualifier") p.push('<span class="puce confirmation">À confirmer par vous</span>');
+      if (f.nomAxe) p.push(`<span class="puce axe pressenti ${classeAxe(f)}">${f.axeParIa ? "Axe proposé par Albert" : "Axe pressenti"} : ${esc(f.nomAxe)}</span>`);
     } else {
       if (f.statut === S.retenu) p.push('<span class="puce retenue">Retenue</span>');
       if (f.nomAxe) p.push(`<span class="puce axe ${classeAxe(f)}">${esc(f.nomAxe)}</span>`);
@@ -217,22 +232,33 @@
   }
   function messageVide() {
     const u = etatLiseuse.modele.utilisateur;
-    const filtre = Object.entries(etatLiseuse.filtres).some(([k, v]) => k !== "periode" && v);
-    if (filtre) return 'Aucune fiche ne correspond à ces filtres. <button type="button" class="lien" data-geste="effacer-filtres">Effacer les filtres</button>';
-    switch (etatLiseuse.onglet) {
-      case "sujets":
-        return u.axesSuivis.length ? "Aucune fiche sur vos sujets pour cette période."
-          : 'Vous ne suivez encore aucun axe. <button type="button" class="lien" data-geste="sujets">Choisir mes sujets</button>';
-      case "favoris": return "Aucun favori : ajoutez-en depuis une fiche ouverte.";
-      case "qualifier": return "Rien à qualifier. Merci !";
-      default: return "Aucune fiche pour cette période.";
-    }
+    const { sujets, favoris, ...autres } = etatLiseuse.filtres;
+    const fonds = etatLiseuse.onglet === "fonds";
+    if (fonds && sujets && !u.axesSuivis.length) return 'Vous ne suivez encore aucun axe. <button type="button" class="lien" data-geste="sujets">Choisir mes sujets</button>';
+    if (Object.entries(autres).some(([k, v]) => k !== "periode" && v)) return 'Aucune fiche ne correspond à ces filtres. <button type="button" class="lien" data-geste="effacer-filtres">Effacer les filtres</button>';
+    if (!fonds) return "Rien à qualifier. Merci !";
+    if (favoris) return sujets ? "Aucun favori sur vos sujets." : "Aucun favori : ajoutez-en depuis une fiche ouverte.";
+    return sujets ? "Aucune fiche retenue sur vos sujets pour cette période." : "Aucune fiche retenue pour cette période.";
   }
   function rendreFil(depuisLeDebut) {
     const m = etatLiseuse.modele;
     const lot = m.config.liseuse.lot_cartes || 30;
     etatLiseuse.affichees = M.fichesAffichees(m, { onglet: etatLiseuse.onglet, ...etatLiseuse.filtres });
     compterFiltres();
+    rendreRapides();
+    if (etatLiseuse.ecartees) etatLiseuse.affichees = etatLiseuse.affichees.filter((f) => !etatLiseuse.ecartees.ids.has(f.id));
+    const enBlocs = etatLiseuse.onglet === "qualifier" && etatLiseuse.affichees.length > 0;
+    $("cartes").hidden = enBlocs;
+    $("blocs").hidden = !enBlocs;
+    if (enBlocs) {
+      if (depuisLeDebut) { etatLiseuse.lotsBlocs = {}; $("fil").scrollTop = 0; }
+      $("cartes").innerHTML = "";
+      etatLiseuse.nbAffichees = etatLiseuse.affichees.length;
+      rendreBlocs(lot);
+      rendreADecider();
+      return rendrePied();
+    }
+    $("blocs").innerHTML = "";
     etatLiseuse.nbAffichees = Math.min(etatLiseuse.affichees.length, Math.max(lot, depuisLeDebut ? 0 : etatLiseuse.nbAffichees));
     if (depuisLeDebut) { etatLiseuse.nbAffichees = Math.min(lot, etatLiseuse.affichees.length); $("fil").scrollTop = 0; }
     $("cartes").innerHTML = etatLiseuse.affichees.length
@@ -241,6 +267,67 @@
     rendreADecider();
     rendrePied();
     requestAnimationFrame(remplirSiVisible);
+  }
+  // À qualifier : un bloc par urgence. « Intérêt faible » est replié, en liste serrée, et s'écarte en une fois.
+  function rendreBlocs(lot) {
+    const blocs = M.blocs(etatLiseuse.modele, etatLiseuse.affichees);
+    const utiles = blocs.some((b) => ["fort", "moyen"].includes(b.cle));
+    $("blocs").innerHTML = blocs.map((b) => {
+      const defaut = !["faible", "attente"].includes(b.cle) && (b.cle !== "sansavis" || !utiles);
+      const ouvert = b.cle in etatLiseuse.blocsOuverts ? etatLiseuse.blocsOuverts[b.cle] : defaut;
+      const n = b.fiches.length;
+      const montrees = Math.min(n, etatLiseuse.lotsBlocs[b.cle] || lot);
+      return `<details class="bloc bloc-${b.cle}" data-bloc="${b.cle}"${ouvert ? " open" : ""}>
+        <summary>${esc(b.titre)} <span class="nombre">${n}</span></summary>
+        ${b.cle === "faible" ? blocFaible(b.fiches) : `${b.cle === "sansavis" ? `<p class="consigne">${iaActive() ? "Albert ne les a pas encore vues, ou n'a eu que leur titre." : "La préqualification par Albert est arrêtée."}</p>` : ""}
+          <ol class="cartes">${b.fiches.slice(0, montrees).map(carteHtml).join("")}</ol>
+          ${montrees < n ? `<button type="button" class="suite" data-suite="${b.cle}">Afficher la suite (${n - montrees})</button>` : ""}`}
+      </details>`;
+    }).join("");
+  }
+  // Toutes les lignes sont montrées : on n'écarte que ce que l'on a pu voir
+  function blocFaible(fiches) {
+    const n = fiches.length;
+    return `<p class="consigne">Albert juge ces articles éloignés de vos métiers. Parcourez les titres, gardez ce qui compte, puis écartez le reste.</p>
+      <ol class="lignes">${fiches.map(ligneFaible).join("")}</ol>
+      <div class="ecarter"><button type="button" class="rejeter" data-ecarter>${n > 1 ? `Écarter ces ${n} fiches` : "Écarter cette fiche"}</button></div>`;
+  }
+  function ligneFaible(f) {
+    const raison = (f.ia && f.ia.resume) || f.extrait;
+    return `<li class="ligne${f.id === etatLiseuse.ouverte ? " ouverte" : ""}">
+      <button type="button" class="titre" data-fiche="${f.id}"><strong>${esc(f.titre)}</strong><span class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f)].filter(Boolean).join(" · "))}</span>${raison ? `<span class="raison">${esc(raison)}</span>` : ""}</button>
+      <button type="button" class="garder" data-garder="${f.id}" aria-label="Garder : ${esc(f.titre)}">Garder</button></li>`;
+  }
+  // Une fiche rejetée devient illisible pour un contributeur : on laisse donc le temps d'annuler AVANT d'écrire
+  const DELAI_ANNULER = 8000;
+  function ecarter() {
+    const faible = M.blocs(etatLiseuse.modele, etatLiseuse.affichees).find((b) => b.cle === "faible");
+    if (!faible || etatLiseuse.ecartees) return;
+    const { fiches } = faible;
+    if (fiches.some((f) => f.id === etatLiseuse.ouverte)) fermer();
+    etatLiseuse.ecartees = { fiches, ids: new Set(fiches.map((f) => f.id)), minuteur: setTimeout(confirmerEcart, DELAI_ANNULER) };
+    $("annuler-ecart").querySelector("span").textContent = `${fiches.length} ${fiches.length > 1 ? "fiches écartées" : "fiche écartée"}.`;
+    $("message").hidden = true;
+    $("annuler-ecart").hidden = false;
+    rendreOnglets();
+    rendreFil(false);
+  }
+  async function confirmerEcart() {
+    const { fiches } = etatLiseuse.ecartees;
+    $("annuler-ecart").hidden = true;
+    const r = await ecrire([M.actionEcarter(fiches)]);
+    if (r) for (const f of fiches) f.statut = S.rejete;
+    etatLiseuse.ecartees = null;
+    rendreOnglets();
+    rendreFil(false);
+  }
+  function annulerEcart() {
+    clearTimeout(etatLiseuse.ecartees.minuteur);
+    etatLiseuse.ecartees = null;
+    $("annuler-ecart").hidden = true;
+    rendreOnglets();
+    rendreFil(false);
+    message("Rien n'a été écarté.");
   }
   // Animateur, onglet « À qualifier » : ce qui manque aux listes d'axes et de tags
   function rendreADecider() {
@@ -285,7 +372,9 @@
     etatLiseuse.ouverte = id;
     etatLiseuse.saisie = false;
     etatLiseuse.reprise = 0;
-    document.querySelectorAll(".carte.ouverte").forEach((c) => c.classList.remove("ouverte"));
+    document.querySelectorAll(".carte.ouverte, .ligne.ouverte").forEach((c) => c.classList.remove("ouverte"));
+    const ligne = document.querySelector(`.ligne [data-fiche="${id}"]`);
+    if (ligne) ligne.parentNode.classList.add("ouverte");
     const carte = document.querySelector(`.carte[data-fiche="${id}"]`);
     if (carte) carte.classList.add("ouverte");
     rendreDetail(f);
@@ -299,7 +388,7 @@
     etatLiseuse.ouverte = 0;
     etatLiseuse.saisie = false;
     $("detail").hidden = true;
-    document.querySelectorAll(".carte.ouverte").forEach((c) => c.classList.remove("ouverte"));
+    document.querySelectorAll(".carte.ouverte, .ligne.ouverte").forEach((c) => c.classList.remove("ouverte"));
   }
   function rendreDetail(f) {
     const m = etatLiseuse.modele;
@@ -684,7 +773,7 @@
     const m = etatLiseuse.modele;
     if (!m || !m.utilisateur) return;
     $("formulaire-sujets").innerHTML = `<h2 id="titre-sujets">Mes sujets</h2>
-      <p class="meta">Les axes cochés remplissent l'onglet « Mes sujets ».</p>
+      <p class="meta">Les axes cochés servent au filtre « Mes sujets » de l'onglet « Tout le fonds ».</p>
       ${cases("axes-suivis", m.axes.filter((a) => a.actif).map((a) => [a.id, a.nom]), m.utilisateur.axesSuivis)}
       <div class="boutons"><button type="button" class="secondaire" data-geste="annuler">Annuler</button><button type="submit" class="principal">Enregistrer</button></div>`;
     $("dialogue-sujets").showModal();
@@ -696,7 +785,8 @@
     const r = await ecrire([M.actionSujets(m.utilisateur.agent, axes)], "Vos sujets sont enregistrés.");
     if (r) {
       $("dialogue-sujets").close();
-      etatLiseuse.onglet = "sujets";
+      etatLiseuse.onglet = "fonds";
+      etatLiseuse.filtres.sujets = "1";
       memoriser();
     }
   }
@@ -728,7 +818,17 @@
       etatLiseuse.onglet = b.dataset.onglet;
       memoriser();
       rendreOnglets();
+      rendreFiltres();
       rendreFil(true);
+    });
+    $("rapides").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-rapide]");
+      if (!b) return;
+      const cle = b.dataset.rapide;
+      etatLiseuse.filtres[cle] = etatLiseuse.filtres[cle] ? "" : "1";
+      memoriser();
+      rendreFil(true);
+      $("rapides").querySelector(`[data-rapide="${cle}"]`).focus();
     });
     const ouvrirDepuis = (e) => {
       const c = e.target.closest("[data-fiche]");
@@ -738,13 +838,29 @@
       const g = e.target.closest("[data-geste]");
       if (g && g.dataset.geste === "sujets") return ouvrirSujets();
       if (g && g.dataset.geste === "effacer-filtres") {
-        Object.assign(etatLiseuse.filtres, { recherche: "", statut: "", axe: "", nature: "", tag: "", public: "", typeSource: "" });
+        Object.assign(etatLiseuse.filtres, { recherche: "", sujets: "", favoris: "", source: "", interet: "", axe: "", nature: "", tag: "", public: "", typeSource: "" });
         $("recherche").value = "";
         rendreFiltres();
         return rendreFil(true);
       }
       ouvrirDepuis(e);
     });
+    $("blocs").addEventListener("click", (e) => {
+      const entete = e.target.closest("summary"); // choix de la personne, gardé quand le fil se redessine
+      if (entete) { etatLiseuse.blocsOuverts[entete.parentNode.dataset.bloc] = !entete.parentNode.open; return; }
+      const garder = e.target.closest("[data-garder]");
+      if (garder) { garder.disabled = true; return ecrire([M.actionGarder(Number(garder.dataset.garder))], "Fiche gardée : elle passe dans « Intérêt moyen »."); }
+      if (e.target.closest("[data-ecarter]")) return ecarter();
+      const suite = e.target.closest("[data-suite]");
+      if (suite) {
+        const lot = etatLiseuse.modele.config.liseuse.lot_cartes || 30;
+        etatLiseuse.lotsBlocs[suite.dataset.suite] = (etatLiseuse.lotsBlocs[suite.dataset.suite] || lot) + lot;
+        return rendreBlocs(lot);
+      }
+      ouvrirDepuis(e);
+    });
+    $("blocs").addEventListener("keydown", (e) => { if (e.target.matches(".carte") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ouvrirDepuis(e); } });
+    $("annuler-ecart").addEventListener("click", (e) => { if (e.target.closest("button")) annulerEcart(); });
     $("a-decider").addEventListener("click", (e) => {
       const b = e.target.closest("[data-retirer-theme]");
       if (!b) return ouvrirDepuis(e);

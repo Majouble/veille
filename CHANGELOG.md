@@ -1,5 +1,15 @@
 # Journal des versions
 
+## Lues et non lues, pour chaque personne : liseuse 0.1.0-alpha.23 (24/12/2026)
+
+- Chaque onglet indique ses fiches non lues. Le filtre « Non lues » ne montre qu'elles, sans tenir compte de la période ; une fiche ouverte y
+  reste affichée tant que le filtre est mis. « Tout marquer comme lu » vaut pour tout l'onglet, quels que soient les filtres, et s'annule
+  pendant 8 secondes. « Remettre en non lue » sur une fiche ouverte.
+- Première ouverture : seules les fiches des 7 derniers jours sont non lues (`veille.liseuse`, clé facultative `non_lues_jours`). Ce point de
+  départ est ensuite fixe, dans deux lignes de Lectures sans fiche : chacun ne voit que les siennes, comme le reste de cette table.
+- Dans le fonds, une fiche retenue est nouvelle à partir de sa qualification, pas de sa collecte. Une lecture ajoutée par soi-même est lue.
+- Ni colonne, ni règle d'accès, ni workflow n8n à changer. Essayé sur un faux Grist seulement.
+
 ## Analyse et source dès l'ajout d'une lecture : liseuse 0.1.0-alpha.22 (23/12/2026)
 
 - « Notre analyse » remplace « Commentaire d'analyste » (colonne Commentaire_analyste) et « Pourquoi cette lecture » : même champ à l'ajout

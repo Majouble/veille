@@ -18,11 +18,11 @@ const { servir } = require('./banc.js');
   const p = await nouvellePage(1280);
   const titres = async () => p.$$eval('.carte h3', (h) => h.map((x) => x.textContent));
   verif((await p.textContent('#version')).startsWith('v0.1.0'), 'version affichée');
-  verif(JSON.stringify(await p.$$eval('.onglets button', (b) => b.map((x) => x.textContent))) === JSON.stringify(['À qualifier(3, dont 1 à confirmer)', 'Tout le fonds']), 'onglets');
+  verif(JSON.stringify(await p.$$eval('.onglets button', (b) => b.map((x) => x.textContent))) === JSON.stringify(['À qualifier(3, dont 1 à confirmer) 2 non lues', 'Tout le fonds']), 'onglets');
   const entetes = (q) => q.$$eval('.bloc > summary', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
   verif(JSON.stringify(await entetes(p)) === JSON.stringify(["À confirmer par vous 1", "Ajoutées par l'équipe 1", "Sans avis d'Albert 1"]) && await p.isVisible('.bloc >> text=Exercice de sûreté'), 'ouverture sur « À qualifier », en blocs');
   verif(await p.isVisible('.carte.non-lue >> text=Un collège'), 'non lue marquée');
-  verif((await p.textContent('.carte .puces')).includes('Axe pressenti : Sûreté') && !(await p.isVisible('#rapides')), 'axe pressenti');
+  verif((await p.textContent('.carte .puces')).includes('Axe pressenti : Sûreté') && !(await p.isVisible('[data-rapide="sujets"]')), 'axe pressenti');
   await p.screenshot({ path: '/tmp/liseuse-replier.png' });
   const ouverts = () => p.$$eval('.bloc', (l) => l.filter((b) => b.open).length);
   await p.click('text=Tout replier');
@@ -242,8 +242,8 @@ const { servir } = require('./banc.js');
     await q.waitForTimeout(500);
     verif((await q.textContent('.onglets')).includes('dont 1 à confirmer'), cas + ' : ses confirmations, pas celles de la première personne');
     const gestes = await q.evaluate(() => window.ACTIONS_ENVOYEES.map((a) => a[0]));
-    verif(JSON.stringify(gestes) === JSON.stringify(cas.includes('sanslecture') ? ['AddRecord', 'RemoveRecord'] : []), cas + ' : écritures ' + gestes);
-    verif(await q.evaluate(() => window.TABLES_TEST.Lectures.id.length) === (cas.includes('sanslecture') ? 0 : 1), cas + ' : aucune ligne laissée');
+    verif(JSON.stringify(gestes) === JSON.stringify(cas.includes('sanslecture') ? ['AddRecord', 'RemoveRecord', 'AddRecord', 'AddRecord'] : []), cas + ' : écritures ' + gestes);
+    verif(await q.evaluate(() => window.TABLES_TEST.Lectures.id.length) === (cas.includes('sanslecture') ? 2 : 3), cas + ' : seuls les deux points de départ sont ajoutés, une seule fois');
     await q.close();
   }
   // Albert : propositions affichées à part, reprises par un geste, texte manquant fourni par l'agent
@@ -396,6 +396,43 @@ const { servir } = require('./banc.js');
   ecrit = await corrige('texte', { texte: 'Le sujet corrigé.' });
   verif(ecrit[3].Texte.startsWith('Le sujet corrigé.\n\nArticles cités :') && (await s.textContent('#texte-integral')).includes('Le sujet corrigé.'), 'texte complet corrigé, articles cités gardés');
   await s.close();
+  // lues et non lues : compteur, filtre, remise en non lue, tout marquer comme lu puis annuler
+  {
+    const q = await nouvellePage(1280);
+    const pastille = (o) => q.$eval(`[data-onglet="${o}"]`, (b) => (b.querySelector('.pastille') || { textContent: '' }).textContent);
+    const derniers = (n) => q.evaluate((k) => window.ACTIONS_ENVOYEES.slice(-k), n);
+    const attendre = (o, texte) => q.waitForFunction(([x, y]) => ((document.querySelector(`[data-onglet="${x}"] .pastille`) || { textContent: '' }).textContent) === y, [o, texte], { timeout: 5000 });
+    await q.click('[data-rapide="nonLues"]');
+    verif((await q.$$('.carte')).length === 2 && !(await q.isVisible('.carte >> text=Sans titre')), 'filtre non lues, sans la lecture ajoutée par soi-même');
+    await q.screenshot({ path: '/tmp/w/non-lues.png' });
+    await q.click('.carte >> text=Exercice de sûreté');
+    await attendre('qualifier', '1 non lue');
+    await q.waitForTimeout(700);
+    verif((await q.$$('.carte')).length === 2 && !(await q.$('.carte.ouverte.non-lue')), 'la fiche lue reste dans la liste filtrée');
+    await q.click('[data-geste="non-lue"]');
+    await attendre('qualifier', '2 non lues');
+    const [remise] = await derniers(1);
+    verif(remise[0] === 'UpdateRecord' && remise[1] === 'Lectures' && remise[3].Lu_le === null && !(await q.isVisible('#detail')), 'remise en non lue, fiche refermée');
+    await q.click('[data-tout-lu]');
+    await attendre('qualifier', '');
+    verif((await derniers(2)).every((a) => a[0] === 'UpdateRecord' && a[1] === 'Lectures') && await q.isVisible('#annuler-lu'), 'tout marquer comme lu');
+    await q.click('#annuler-lu button');
+    await attendre('qualifier', '2 non lues');
+    verif(!(await q.isVisible('#annuler-lu')), 'annuler rend les non lues');
+    await q.click('.carte >> text=Exercice de sûreté');
+    await attendre('qualifier', '1 non lue');
+    verif((await derniers(1))[0][3].Lu_le > 0 && await q.evaluate(() => window.TABLES_TEST.Lectures.Fiche.filter((x) => x === 6).length) === 1, 'rouverte : lue de nouveau, sans deuxième ligne');
+    await q.click('.onglets >> text=Tout le fonds');
+    verif(await pastille('fonds') === '' && !(await q.$('[data-rapide="nonLues"]')), 'fonds : tout est lu, pas de filtre inutile');
+    // un collègue retient un article collecté il y a longtemps : nouveau pour le lecteur, malgré la période de 30 jours
+    await q.evaluate(() => { const t = window.TABLES_TEST.Fiches_veille; t.Qualifie_le = t.id.map((i) => (i === 4 ? Date.now() / 1000 : null)); });
+    await q.click('.carte >> text=Crues'); await q.click('[data-geste="favori"]');
+    await attendre('fonds', '1 non lue');
+    await q.click('[data-rapide="nonLues"]');
+    verif(await q.isVisible('.carte.non-lue >> text=Rançongiciel'), 'fonds : retenue ce jour, collectée il y a 40 jours');
+    await q.screenshot({ path: '/tmp/w/non-lues-fonds.png' });
+    await q.close();
+  }
   // téléphone
   const t = await nouvellePage(390);
   await t.click('.onglets >> text=Tout le fonds');

@@ -10,7 +10,7 @@
     if (type === 'AddRecord') {
       const nouvel = prochainId(table);
       const valeurs = { ...champs };
-      if (table === 'Lectures') Object.assign(valeurs, { Lu_le: Math.floor(Date.now() / 1000), Agent_email: 'claire.martin@exemple.gouv.fr' });
+      if (table === 'Lectures') Object.assign(valeurs, { Lu_le: valeurs.Lu_le || Math.floor(Date.now() / 1000), Agent_email: 'claire.martin@exemple.gouv.fr' });
       if (table === 'Fiches_veille') Object.assign(valeurs, { Collecte_le: Math.floor(Date.now() / 1000), Axe_file: valeurs.Axe_pressenti || 0, Signale_par_email: 'claire.martin@exemple.gouv.fr', Lien_normalise: valeurs.Lien });
       for (const k of Object.keys(t)) if (k !== 'id') t[k].push(valeurs[k] ?? null);
       for (const k of Object.keys(valeurs)) if (!t[k]) { t[k] = t.id.map(() => null); t[k].push(valeurs[k]); }

@@ -37,6 +37,26 @@ eq(ids({ onglet: 'qualifier', source: '2' }).sort(), [2, 6], 'filtre source');
   eq(M.fichesAffichees(x, { onglet: 'qualifier', interet: '2', periode: 0 }, midi + 3 * J).map((f) => f.id), [7, 3], 'filtre intérêt');
   eq(M.actionEcarter([x.parFiche.get(4), x.parFiche.get(2)]), ['BulkUpdateRecord', 'Fiches_veille', [4, 2], { Statut: ['Rejeté', 'Rejeté'], Motif_rejet: ['Sans intérêt', 'Sans intérêt'] }], 'écarter en une fois');
 }
+{
+  // Lues et non lues : première ouverture, point de départ par onglet, arrivée dans le fonds, tout marquer comme lu
+  const J = 86400, n = maintenant;
+  const fiches = { id: [1, 2, 3, 4, 5, 6], Statut: ['À qualifier', 'À qualifier', 'Retenu', 'Retenu', 'À qualifier', 'Archivé'], Collecte_le: [n - J, n - 8 * J, n - 30 * J, n - 30 * J, n - J, n - 30 * J],
+    Qualifie_le: [null, null, n - J, n - 9 * J, null, n], Voie_entree: ['Flux', 'Flux', 'Flux', 'Flux', 'Formulaire', 'Flux'], Signale_par_email: Array(6).fill('Claire.Martin@exemple.gouv.fr') };
+  const vide = { id: [] };
+  const a = M.preparer({ ...t, fiches, lectures: vide, maintenant: n });
+  const non = (x) => ['qualifier', 'fonds'].map((o) => M.nonLues(x, o).map((f) => f.id));
+  eq(non(a), [[1], [3]], 'première ouverture : 7 derniers jours ; collectée par n8n avec mon compte : non lue ; ajoutée par moi : lue ; archivée : pas nouvelle');
+  const poses = M.actionsPremierReperes(a);
+  eq(poses.map((x) => [x[0], x[1], x[3].Lu_le, x[3].Fiche]), [['AddRecord', 'Lectures', n - 7 * J, undefined], ['AddRecord', 'Lectures', n - 7 * J, undefined]], 'points de départ posés sans fiche');
+  const lectures = { id: [10, 11, 12], Fiche: [0, 0, 2], Note: [poses[0][3].Note, poses[1][3].Note, ''], Lu_le: [n - 7 * J, n - 7 * J, null] };
+  const b = M.preparer({ ...t, fiches, lectures, maintenant: n + 5 * J });
+  eq([M.actionsPremierReperes(b), non(b)], [[], [[1, 2], [3]]], 'le point de départ ne bouge pas avec le temps ; remise en non lue : compte même si elle est ancienne');
+  const { faire, annuler } = M.actionsToutLu(b, M.nonLues(b, 'qualifier'), n);
+  eq(faire, [['UpdateRecord', 'Lectures', 10, { Lu_le: n - J }], ['UpdateRecord', 'Lectures', 12, { Lu_le: n }]], 'tout lu : jusqu\'à la dernière fiche montrée, dans cet onglet seulement');
+  eq(annuler, [['UpdateRecord', 'Lectures', 10, { Lu_le: n - 7 * J }], ['UpdateRecord', 'Lectures', 12, { Lu_le: null }]], 'tout lu : annulation');
+  const c = M.preparer({ ...t, fiches, lectures: { id: [1], Fiche: [0], Lu_le: [n], Note: [''] }, maintenant: n });
+  eq(non(c), [[1], [3]], 'ligne sans fiche ni note (adresse demandée à Grist) : pas un point de départ');
+}
 eq(M.confirmationsPourMoi(m).map((f) => f.id), [2], 'confirmation pour le référent');
 eq([M.attendConfirmation(m.utilisateur, m.parFiche.get(2)), M.attendConfirmation({ ...m.utilisateur, axesReferent: [] }, m.parFiche.get(2)), M.attendConfirmation({ ...m.utilisateur, role: 'Animateur', axesReferent: [] }, m.parFiche.get(2))], [false, true, true], 'le référent confirme, les autres attendent');
 eq(M.confirmationsPourMoi({ ...m, utilisateur: { ...m.utilisateur, axesReferent: [] } }), [], 'confirmation : pas pour un non-référent');

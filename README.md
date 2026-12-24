@@ -10,7 +10,7 @@ Le dépôt ne contient jamais de données.
 ## Liseuse
 
 Widget personnalisé Grist de l'outil de veille : lire le fil des fiches, ouvrir le texte intégral, ajouter une lecture,
-qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.22 (23/12/2026)**, pour le modèle de données v0.4.10.
+qualifier (contributeurs, référents et animateur), choisir ses sujets. Version **0.1.0-alpha.23 (24/12/2026)**, pour le modèle de données v0.4.10.
 
 ### Contenu
 
@@ -45,7 +45,7 @@ qualifier (contributeurs, référents et animateur), choisir ses sujets. Version
 - À l'ouverture d'une fiche : sa ligne de `Textes`, par l'API REST de Grist avec le jeton du widget (lecture seule,
   jamais écrit dans la page).
 - Avant un signalement : `Liens_vus`, de la même façon, filtré sur le lien normalisé.
-- Écritures : `Lectures` (lu, favori, note, proposition), `Fiches_veille` (signalement, qualification,
+- Écritures : `Lectures` (lu, favori, note, proposition ; et, sans fiche, les deux points de départ des non lues de la personne, un par onglet), `Fiches_veille` (signalement, qualification,
   relance, demande à Albert), `Textes` (texte fourni par un agent), `Demandes_IA` (suite donnée à une proposition), `Tags` (tag proposé), `Agents` (ses axes suivis). Les règles d'accès de Grist font foi : la liseuse ne fait
   que masquer les gestes impossibles.
 
@@ -58,8 +58,8 @@ reporte là, et seulement là.
 ### Tester (dans une session Claude, le poste étant verrouillé)
 
 ```
-node tests/moteur.test.js      # règles : 53 vérifications
-node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 87 vérifications (Playwright)
+node tests/moteur.test.js      # règles : 77 vérifications
+node tests/liseuse.test.js     # page dans Chromium sur un faux Grist : 117 vérifications (Playwright)
 node tests/mise-a-jour.test.js # versions cohérentes et rechargement automatique : 11 vérifications (Playwright)
 ```
 

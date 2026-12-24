@@ -15,7 +15,7 @@
 
   const ANALYSE = "Notre analyse"; // libellé de la colonne Commentaire_analyste, partout dans la liseuse
   const AIDE_ANALYSE = "(ce que cela change pour nos publics)";
-  const VERSION = "0.1.0-alpha.22 (23/12/2026)";
+  const VERSION = "0.1.0-alpha.23 (24/12/2026)";
   const M = window.LiseuseMoteur;
   const { esc, $, dates, stockage } = window.Outils;
   const S = M.VALEURS.statuts;
@@ -24,10 +24,13 @@
   const etatLiseuse = {
     modele: null,
     onglet: null,
-    filtres: { recherche: "", sujets: "", favoris: "", axe: "", source: "", interet: "", nature: "", tag: "", public: "", typeSource: "", periode: null },
+    filtres: { recherche: "", sujets: "", favoris: "", nonLues: "", axe: "", source: "", interet: "", nature: "", tag: "", public: "", typeSource: "", periode: null },
     blocsOuverts: {}, // À qualifier : blocs dépliés ou repliés par la personne
     lotsBlocs: {}, // combien de cartes montrées dans chaque bloc
     ecartees: null, // { fiches, ids, minuteur } : rejet groupé, écrit après le délai laissé pour annuler
+    gardees: new Set(), // filtre « Non lues » : fiches lues depuis qu'il est mis, gardées dans la liste
+    reperesDemandes: false, // point de départ des non lues : écrit une seule fois par ouverture de la page
+    toutLu: null, // { annuler, minuteur } : « Tout marquer comme lu », annulable pendant quelques secondes
     affichees: [], // fiches du fil, dans l'ordre
     nbAffichees: 0, // combien sont déjà dans la page (défilement continu)
     ouverte: 0, // fiche ouverte
@@ -113,12 +116,21 @@
     const u = etatLiseuse.modele.utilisateur;
     if (!u) return afficherAbsence("Votre compte n'est pas inscrit dans l'équipe de veille. Demandez à l'animateur de vous ajouter.");
     if (etatLiseuse.onglet === null) premiereOuverture();
+    poserReperes();
     $("bouton-signaler").hidden = !M.droits(u, null).signaler;
     rendreFiltres();
     rendreOnglets();
     rendreFil(false);
     const ouverte = etatLiseuse.modele.parFiche.get(etatLiseuse.ouverte);
     if (ouverte && !etatLiseuse.saisie && !etatLiseuse.editions.size) rendreDetail(ouverte);
+  }
+  // Première ouverture par cette personne : son point de départ est écrit sans rien lui demander. Un refus de Grist
+  // (« Voir en tant que… ») ne gêne pas la lecture : le même délai est alors calculé à chaque ouverture.
+  function poserReperes() {
+    const actions = M.actionsPremierReperes(etatLiseuse.modele);
+    if (!actions.length || etatLiseuse.reperesDemandes) return;
+    etatLiseuse.reperesDemandes = true;
+    Donnees.ecrire(actions).then(() => planifierRechargement(300), (erreur) => console.warn("Point de départ des non lues non enregistré", erreur));
   }
   function planifierRechargement(delai = 800) {
     clearTimeout(etatLiseuse.minuteur);
@@ -137,7 +149,7 @@
     const onglets = ongletsDisponibles().map((o) => o.cle);
     etatLiseuse.onglet = onglets.includes(pref.onglet) ? pref.onglet : pref.onglet ? "fonds" : onglets[0];
   }
-  const memoriser = () => stockage.ecrireJSON(CLE_PREFERENCES, { onglet: etatLiseuse.onglet, filtres: { ...etatLiseuse.filtres, recherche: "" } });
+  const memoriser = () => stockage.ecrireJSON(CLE_PREFERENCES, { onglet: etatLiseuse.onglet, filtres: { ...etatLiseuse.filtres, recherche: "", nonLues: "" } });
 
   /* ---------- Onglets et filtres ---------- */
   function ongletsDisponibles() {
@@ -152,9 +164,11 @@
     const precisions = [confirmations ? `${confirmations} à confirmer` : "", enCours ? `${enCours} en attente de confirmation` : ""].filter(Boolean).join(" et ");
     $("onglets").innerHTML = ongletsDisponibles().map((o) =>
       `<button type="button" role="tab" data-onglet="${o.cle}" aria-selected="${o.cle === etatLiseuse.onglet}">${esc(o.libelle)}${
-        o.cle === "qualifier" ? `<span class="nombre">(${enAttente}${precisions ? `, dont ${precisions}` : ""})</span>` : ""}</button>`).join("");
+        o.cle === "qualifier" ? `<span class="nombre">(${enAttente}${precisions ? `, dont ${precisions}` : ""})</span>` : ""}${pastilleNonLues(nonLuesDe(o.cle).length)}</button>`).join("");
     montrerOnglet();
   }
+  const nonLuesDe = (onglet) => M.nonLues(etatLiseuse.modele, onglet).filter((f) => !(etatLiseuse.ecartees && etatLiseuse.ecartees.ids.has(f.id)));
+  const pastilleNonLues = (n) => (n ? ` <span class="pastille">${n} non lue${n > 1 ? "s" : ""}</span>` : "");
   function montrerOnglet() { // téléphone : l'onglet choisi peut être hors de l'écran
     const b = $("onglets").querySelector('[aria-selected="true"]');
     if (b) $("onglets").scrollLeft = b.offsetLeft - $("onglets").offsetLeft - 16;
@@ -181,14 +195,40 @@
     ].join("");
   }
 
-  // Fonds : deux filtres à portée de main, cumulables
+  // Filtres à portée de main, cumulables : « Non lues » dans les deux onglets, les deux autres dans le fonds
   function rendreRapides() {
-    $("rapides").hidden = etatLiseuse.onglet !== "fonds";
-    $("rapides").innerHTML = [["sujets", "Mes sujets"], ["favoris", "Favoris"]].map(([cle, libelle]) =>
-      `<button type="button" data-rapide="${cle}" aria-pressed="${!!etatLiseuse.filtres[cle]}">${libelle}</button>`).join("");
+    const { onglet, filtres } = etatLiseuse;
+    const n = nonLuesDe(onglet).length;
+    const boutons = [...(n || filtres.nonLues ? [["nonLues", "Non lues"]] : []), ...(onglet === "fonds" ? [["sujets", "Mes sujets"], ["favoris", "Favoris"]] : [])];
+    $("rapides").hidden = !boutons.length;
+    $("rapides").innerHTML = boutons.map(([cle, libelle]) =>
+      `<button type="button" data-rapide="${cle}" aria-pressed="${!!filtres[cle]}">${libelle}</button>`).join("")
+      + (n ? `<button type="button" class="lien" data-tout-lu>Tout marquer comme lu</button>` : "");
+  }
+  /* ---------- Tout marquer comme lu : tout l'onglet, quels que soient les filtres ---------- */
+  async function toutMarquerLu() {
+    const fiches = nonLuesDe(etatLiseuse.onglet);
+    const { faire, annuler } = M.actionsToutLu(etatLiseuse.modele, fiches, Math.floor(Date.now() / 1000));
+    if (!faire.length) return message("Votre point de départ n'est pas encore enregistré : réessayez dans un instant.", true);
+    if (!(await ecrire(faire))) return;
+    if (etatLiseuse.toutLu) clearTimeout(etatLiseuse.toutLu.minuteur);
+    etatLiseuse.toutLu = { annuler, minuteur: setTimeout(fermerAnnulerLu, DELAI_ANNULER) };
+    $("annuler-lu").querySelector("span").textContent = `${fiches.length} ${fiches.length > 1 ? "fiches marquées comme lues" : "fiche marquée comme lue"}.`;
+    $("message").hidden = true;
+    $("annuler-lu").hidden = false;
+  }
+  function fermerAnnulerLu() {
+    clearTimeout(etatLiseuse.toutLu.minuteur);
+    etatLiseuse.toutLu = null;
+    $("annuler-lu").hidden = true;
+  }
+  function annulerToutLu() {
+    const { annuler } = etatLiseuse.toutLu;
+    fermerAnnulerLu();
+    ecrire(annuler, "Les fiches sont de nouveau non lues.");
   }
   function compterFiltres() {
-    const n = Object.entries(etatLiseuse.filtres).filter(([k, v]) => !["recherche", "periode", "sujets", "favoris", ...(etatLiseuse.onglet === "qualifier" ? ["nature", "tag", "public"] : [])].includes(k) && v).length;
+    const n = Object.entries(etatLiseuse.filtres).filter(([k, v]) => !["recherche", "periode", "sujets", "favoris", "nonLues", ...(etatLiseuse.onglet === "qualifier" ? ["nature", "tag", "public"] : [])].includes(k) && v).length;
     const periode = M.VALEURS.periodes.find((p) => String(p.jours) === String(etatLiseuse.filtres.periode));
     $("bouton-filtres").textContent = `Filtres${n ? ` (${n})` : ""}${periode ? " · " + periode.libelle : ""}`;
     $("bouton-filtres").classList.toggle("actif", n > 0);
@@ -226,8 +266,8 @@
   }
   function carteHtml(f) {
     const apercu = f.resume || (f.ia && f.ia.resume) || f.extrait || f.commentaire;
-    const classes = ["carte", classeAxe(f), f.confirmation ? (M.attendConfirmation(etatLiseuse.modele.utilisateur, f) ? "en-cours" : "a-confirmer") : "", f.lecture ? "" : "non-lue", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
-    return `<li class="${classes}" data-fiche="${f.id}" tabindex="0" aria-label="${esc(f.titre)}${f.lecture ? "" : ", non lue"}">
+    const classes = ["carte", classeAxe(f), f.confirmation ? (M.attendConfirmation(etatLiseuse.modele.utilisateur, f) ? "en-cours" : "a-confirmer") : "", f.nonLue ? "non-lue" : "", f.id === etatLiseuse.ouverte ? "ouverte" : ""].filter(Boolean).join(" ");
+    return `<li class="${classes}" data-fiche="${f.id}" tabindex="0" aria-label="${esc(f.titre)}${f.nonLue ? ", non lue" : ""}">
       <h3>${esc(f.titre)}</h3>
       <div class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f), f.texteDisponible ? "texte disponible" : ""].filter(Boolean).join(" · "))}</div>
       ${apercu ? `<p class="apercu">${!f.resume && f.ia && f.ia.resume ? "<b>Albert :</b> " : ""}${esc(apercu)}</p>` : ""}
@@ -235,10 +275,11 @@
   }
   function messageVide() {
     const u = etatLiseuse.modele.utilisateur;
-    const { sujets, favoris, ...autres } = etatLiseuse.filtres;
+    const { sujets, favoris, nonLues, ...autres } = etatLiseuse.filtres;
     const fonds = etatLiseuse.onglet === "fonds";
     if (fonds && sujets && !u.axesSuivis.length) return 'Vous ne suivez encore aucun axe. <button type="button" class="lien" data-geste="sujets">Choisir mes sujets</button>';
     if (Object.entries(autres).some(([k, v]) => k !== "periode" && v)) return 'Aucune fiche ne correspond à ces filtres. <button type="button" class="lien" data-geste="effacer-filtres">Effacer les filtres</button>';
+    if (nonLues) return "Aucune fiche non lue.";
     if (!fonds) return "Rien à qualifier. Merci !";
     if (favoris) return sujets ? "Aucun favori sur vos sujets." : "Aucun favori : ajoutez-en depuis une fiche ouverte.";
     return sujets ? "Aucune fiche retenue sur vos sujets pour cette période." : "Aucune fiche retenue pour cette période.";
@@ -246,7 +287,7 @@
   function rendreFil(depuisLeDebut) {
     const m = etatLiseuse.modele;
     const lot = m.config.liseuse.lot_cartes || 30;
-    etatLiseuse.affichees = M.fichesAffichees(m, { onglet: etatLiseuse.onglet, ...etatLiseuse.filtres });
+    etatLiseuse.affichees = M.fichesAffichees(m, { onglet: etatLiseuse.onglet, ...etatLiseuse.filtres, gardees: etatLiseuse.gardees });
     compterFiltres();
     rendreRapides();
     if (etatLiseuse.ecartees) etatLiseuse.affichees = etatLiseuse.affichees.filter((f) => !etatLiseuse.ecartees.ids.has(f.id));
@@ -309,8 +350,8 @@
   }
   function ligneFaible(f) {
     const raison = (f.ia && f.ia.resume) || f.extrait;
-    return `<li class="ligne${f.id === etatLiseuse.ouverte ? " ouverte" : ""}">
-      <button type="button" class="titre" data-fiche="${f.id}"><strong>${esc(f.titre)}</strong><span class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f)].filter(Boolean).join(" · "))}</span>${raison ? `<span class="raison">${esc(raison)}</span>` : ""}</button>
+    return `<li class="ligne${f.nonLue ? " non-lue" : ""}${f.id === etatLiseuse.ouverte ? " ouverte" : ""}">
+      <button type="button" class="titre" data-fiche="${f.id}"><strong>${esc(f.titre)}</strong>${f.nonLue ? '<span class="lecteur-ecran">, non lue</span>' : ""}<span class="meta">${esc([f.source ? f.source.nom : "", dateFiche(f)].filter(Boolean).join(" · "))}</span>${raison ? `<span class="raison">${esc(raison)}</span>` : ""}</button>
       <button type="button" class="garder" data-garder="${f.id}" aria-label="Garder : ${esc(f.titre)}">Garder</button></li>`;
   }
   // Une fiche rejetée devient illisible pour un contributeur : on laisse donc le temps d'annuler AVANT d'écrire
@@ -394,10 +435,17 @@
     const carte = document.querySelector(`.carte[data-fiche="${id}"]`);
     if (carte) carte.classList.add("ouverte");
     rendreDetail(f);
-    if (!f.lecture) { // ouvrir une carte la marque « lue »
-      const r = await ecrire([M.actionLecture(f, {})]);
-      if (r && r.retValues) f.lecture = { id: r.retValues[0], lu: true, favori: false, note: "", propose: false };
+    if (!f.lecture || !f.lecture.lu) { // ouvrir une carte la marque « lue »
+      const r = await ecrire([M.actionLecture(f, f.lecture ? { luLe: Math.floor(Date.now() / 1000) } : {})]);
+      if (!r) return;
+      if (f.lecture) f.lecture.lu = true;
+      else if (r.retValues) f.lecture = { id: r.retValues[0], lu: true, favori: false, note: "", propose: false };
+      if (f.nonLue) etatLiseuse.gardees.add(f.id);
+      f.nonLue = false;
       if (carte) carte.classList.remove("non-lue");
+      if (ligne) ligne.parentNode.classList.remove("non-lue");
+      rendreOnglets();
+      rendreRapides();
     }
   }
   function fermer() {
@@ -430,6 +478,7 @@
         ${f.lien ? `<a class="bouton principal" href="${esc(f.lien)}" target="_blank" rel="noopener noreferrer">Lire sur le site ↗</a>` : ""}
         <button type="button" data-geste="favori" aria-pressed="${!!l.favori}">${l.favori ? "★ Favori" : "☆ Favori"}</button>
         <button type="button" data-geste="proposer" aria-pressed="${!!l.propose}">Proposer pour la newsletter</button>
+        <button type="button" data-geste="non-lue">Remettre en non lue</button>
       </div>
       <div class="corps">
           ${f.pourquoi ? `<section class="encart commentaire"><h3>Ancien « Pourquoi cette lecture »</h3><p>${esc(f.pourquoi)}</p></section>` : ""}
@@ -782,12 +831,19 @@
   }
 
   /* ---------- Gestes sur la fiche ouverte ---------- */
+  // La fiche se referme, sauf si une saisie y est en cours
+  async function remettreNonLue(f) {
+    if (!f.lecture) return;
+    if (!(await ecrire([M.actionLecture(f, { luLe: null })], "Fiche remise en non lue."))) return;
+    if (!etatLiseuse.saisie && !etatLiseuse.editions.size) fermer();
+  }
   async function geste(nom, f, bouton) {
     switch (nom) {
       case "fermer": return fermer();
       case "aller-qualification": return $("qualification").scrollIntoView({ block: "start" });
       case "favori": return ecrire([M.actionLecture(f, { favori: !(f.lecture && f.lecture.favori) })], f.lecture && f.lecture.favori ? "Retirée des favoris." : "Ajoutée aux favoris.");
       case "proposer": return ecrire([M.actionLecture(f, { propose: !(f.lecture && f.lecture.propose) })], f.lecture && f.lecture.propose ? "Proposition retirée." : "Proposée à l'animateur pour la newsletter.");
+      case "non-lue": return remettreNonLue(f);
       case "note": etatLiseuse.saisie = false; return ecrire([M.actionLecture(f, { note: $("note").value.trim() })], "Note enregistrée : vous seul la voyez.");
       case "relancer": bouton.disabled = true; return ecrire([M.actionRelance(f.id)], "Demande envoyée : le texte sera récupéré à nouveau dans quelques minutes.");
       case "corriger": return corriger(bouton.dataset.corrige, f);
@@ -953,19 +1009,24 @@
       const b = e.target.closest("[data-onglet]");
       if (!b) return;
       etatLiseuse.onglet = b.dataset.onglet;
+      etatLiseuse.filtres.nonLues = "";
       memoriser();
       rendreOnglets();
       rendreFiltres();
       rendreFil(true);
     });
+    $("annuler-lu").addEventListener("click", (e) => { if (e.target.closest("button")) annulerToutLu(); });
     $("rapides").addEventListener("click", (e) => {
+      if (e.target.closest("[data-tout-lu]")) return toutMarquerLu();
       const b = e.target.closest("[data-rapide]");
       if (!b) return;
       const cle = b.dataset.rapide;
       etatLiseuse.filtres[cle] = etatLiseuse.filtres[cle] ? "" : "1";
+      if (cle === "nonLues") etatLiseuse.gardees.clear();
       memoriser();
       rendreFil(true);
-      $("rapides").querySelector(`[data-rapide="${cle}"]`).focus();
+      const bouton = $("rapides").querySelector(`[data-rapide="${cle}"]`);
+      if (bouton) bouton.focus();
     });
     const ouvrirDepuis = (e) => {
       const c = e.target.closest("[data-fiche]");

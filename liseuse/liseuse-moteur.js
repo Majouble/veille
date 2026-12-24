@@ -6,7 +6,7 @@
 
    Définit (window.LiseuseMoteur) : COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien,
      lireConfig, emailConnecte, preparer, droits, fichesAffichees, texteAffichable, nettoyerTexte, articlesCites, debutDuTexte, controlerSignalement, controlerQualification, obligatoires,
-     actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi,
+     actionSignalement, demandeConfirmation, actionQualification, actionRejet, actionLecture, nonLues, actionsPremierReperes, actionsToutLu, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi,
      issueProposition, actionDemanderIa, actionsTexteFourni.
    Utilise : rien (fonctions pures).
    ===================================================================== */
@@ -26,7 +26,7 @@
       signaleParEmail: "Signale_par_email", texteDisponible: "Texte_disponible", origineTexte: "Origine_texte",
       doublonDe: "Doublon_de", procheDe: "Proche_de", resume: "Resume", axe: "Axe", nature: "Nature", tags: "Tags",
       publics: "Publics", interet: "Interet", usages: "Usages", statut: "Statut", motifRejet: "Motif_rejet",
-      commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file",
+      commentaire: "Commentaire_analyste", droits: "Droits", diffusion: "Diffusion", axeFile: "Axe_file", qualifieLe: "Qualifie_le",
       aTraiter: "A_traiter",
       iaStatut: "IA_statut", iaBase: "IA_base", iaResume: "IA_resume", iaAxe: "IA_axe", iaTags: "IA_tags", iaScore: "IA_score",
       iaTagsAbsents: "IA_tags_absents", iaThemeAbsent: "IA_theme_absent",
@@ -56,7 +56,7 @@
   const VOIES_HUMAINES = ["Formulaire", "Manuel"];
   const DEFAUTS = {
     publics: [], natures: ["Réglementaire et normatif", "Opérationnel", "Stratégique et analyse"], texte_integral: "toutes",
-    liseuse: { lot_cartes: 30, periode_jours: 30, articles_bruts: false }, signalement: { extrait_en_contenu: 2000 },
+    liseuse: { lot_cartes: 30, periode_jours: 30, articles_bruts: false, non_lues_jours: 7 }, signalement: { extrait_en_contenu: 2000 },
     dedoublonnage: { parametres_suivi: ["utm_", "xtor", "at_", "fbclid", "gclid"] },
     qualification_obligatoires: ["axe"],
     traitements: { extraction: true, prequalification: false }, extraction: { plafond_caracteres: 100000 },
@@ -123,6 +123,51 @@
     return emails.size === 1 ? [...emails][0] : "";
   }
 
+  /* ---------- Lues et non lues, pour la personne connectée ----------
+     Une fiche est lue quand sa ligne de Lectures porte une date Lu_le. Ce qui est arrivé avant le point de départ de la
+     personne ne compte pas. Ce point de départ, un par onglet, est aussi dans Lectures (chacun ne voit que ses lignes) :
+     une ligne sans fiche, reconnue à sa note, dont Lu_le est la date. */
+  const REPERES = { qualifier: "Point de départ des non lues : à qualifier", fonds: "Point de départ des non lues : fonds" };
+  const cleRepere = (fiche) => (fiche.statut === VALEURS.statuts.aQualifier ? "qualifier" : "fonds");
+  // Dans le fonds, une fiche arrive quand elle est retenue, même si l'article a été collecté bien avant
+  const arrivee = (fiche) => (fiche.statut === VALEURS.statuts.retenu && fiche.qualifieLe) || fiche.collecteLe || 0;
+  function lireReperes(lectures, depart) {
+    const reperes = {};
+    for (const [cle, note] of Object.entries(REPERES)) {
+      const l = lignes(lectures).filter((x) => !ref(x[COLONNES.lecture.fiche]) && x[COLONNES.lecture.note] === note && x[COLONNES.lecture.luLe])
+        .sort((a, b) => b[COLONNES.lecture.luLe] - a[COLONNES.lecture.luLe])[0];
+      reperes[cle] = l ? { id: l.id, date: l[COLONNES.lecture.luLe] } : { id: 0, date: depart };
+    }
+    return reperes;
+  }
+  function estNonLue(fiche, reperes, utilisateur) {
+    if (fiche.lecture) return !fiche.lecture.lu; // sans date : remise en non lue par la personne
+    if (fiche.parEquipe && utilisateur && memeEmail(fiche.signaleParEmail, utilisateur.email)) return false; // ajoutée par elle-même
+    return arrivee(fiche) > reperes[cleRepere(fiche)].date;
+  }
+  // Toutes les non lues d'un onglet, sans tenir compte des filtres
+  const nonLues = (modele, onglet) => fichesAffichees(modele, { onglet, periode: 0, nonLues: "1" });
+  const ligneRepere = (cle, repere, date) => (repere.id ? ["UpdateRecord", TABLES.lectures, repere.id, { [COLONNES.lecture.luLe]: date }]
+    : ["AddRecord", TABLES.lectures, null, { [COLONNES.lecture.note]: REPERES[cle], [COLONNES.lecture.luLe]: date }]);
+  // Première ouverture : le point de départ est fixé, sinon il avancerait chaque jour
+  const actionsPremierReperes = (modele) => Object.entries(modele.reperes).filter(([, r]) => !r.id).map(([cle, r]) => ligneRepere(cle, r, r.date));
+  // Tout marquer comme lu : le point de départ avance jusqu'à la dernière fiche montrée ; une fiche arrivée entre-temps reste non lue.
+  // « annuler » remet l'état d'avant.
+  function actionsToutLu(modele, fiches, maintenant) {
+    const faire = [], annuler = [];
+    for (const [cle, repere] of Object.entries(modele.reperes)) {
+      const dates = fiches.filter((f) => !f.lecture && cleRepere(f) === cle).map(arrivee);
+      if (!dates.length || !repere.id) continue;
+      faire.push(ligneRepere(cle, repere, Math.max(...dates)));
+      annuler.push(ligneRepere(cle, repere, repere.date));
+    }
+    for (const f of fiches.filter((x) => x.lecture)) {
+      faire.push(actionLecture(f, { luLe: maintenant }));
+      annuler.push(actionLecture(f, { luLe: null }));
+    }
+    return { faire, annuler };
+  }
+
   /* ---------- Modèle : fiches, référentiels, lectures et personne connectée ---------- */
   function preparer(t) {
     const C = COLONNES;
@@ -150,6 +195,8 @@
       lectures.set(fiche, { id: l.id, lu: !!l[C.lecture.luLe], favori: !!l[C.lecture.favori], note: l[C.lecture.note] || "",
         propose: !!l[C.lecture.propose] });
     }
+    const maintenant = t.maintenant || Math.floor(Date.now() / 1000);
+    const reperes = lireReperes(t.lectures, maintenant - config.liseuse.non_lues_jours * 86400);
     const F = C.fiche;
     const fiches = lignes(t.fiches).map((f) => {
       const tagsFiche = liste(f[F.tags]).map((id) => parTag.get(id)).filter(Boolean);
@@ -158,7 +205,7 @@
         id: f.id, titre: f[F.titre] || "Sans titre", lien: f[F.lien] || "", lienNormalise: f[F.lienNormalise] || "",
         source, typeMedia: f[F.typeMedia] || "", datePublication: f[F.datePublication] || null, collecteLe: f[F.collecteLe] || null,
         voie: f[F.voie] || "", extrait: f[F.extrait] || "", usagesPressentis: liste(f[F.usagesPressentis]),
-        axePressenti: ref(f[F.axePressenti]), signaleParEmail: f[F.signaleParEmail] || "", texteDisponible: !!f[F.texteDisponible],
+        qualifieLe: f[F.qualifieLe] || null, axePressenti: ref(f[F.axePressenti]), signaleParEmail: f[F.signaleParEmail] || "", texteDisponible: !!f[F.texteDisponible],
         origineTexte: f[F.origineTexte] || "", doublonDe: ref(f[F.doublonDe]), procheDe: ref(f[F.procheDe]), resume: f[F.resume] || "",
         axe: ref(f[F.axe]), nature: f[F.nature] || "", tags: tagsFiche.map((g) => g.id), libellesTags: tagsFiche.map((g) => g.libelle),
         publics: liste(f[F.publics]), interet: f[F.interet] || "", usages: liste(f[F.usages]), statut: f[F.statut] || "",
@@ -194,6 +241,7 @@
       fiche.parEquipe = VOIES_HUMAINES.includes(fiche.voie);
       fiche.nomAxe = (parAxe.get(fiche.axeRange) || {}).nom || "";
       fiche.lecture = lectures.get(fiche.id) || null;
+      fiche.nonLue = estNonLue(fiche, reperes, utilisateur);
       fiche.nomSource = source ? source.nom : "";
       fiche.jour = jourAffiche(fiche);
       fiche.dateTri = fiche.collecteLe || fiche.datePublication || 0;
@@ -202,7 +250,7 @@
     });
     // colonnes de la confirmation absentes : document installé avant le modèle 0.4.4, la liseuse n'en propose pas
     const confirmationInstallee = !!(t.fiches && t.fiches[F.confirmationDemandee]);
-    return { confirmationInstallee, config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
+    return { reperes, confirmationInstallee, config, axes, parAxe, tags, parTag, sources, utilisateur, fiches, parFiche: new Map(fiches.map((f) => [f.id, f])) };
   }
 
   // Pour l'animateur : thèmes qu'Albert n'a su ranger dans aucun axe, les plus fréquents d'abord, et tags qui attendent sa décision
@@ -266,7 +314,9 @@
       if (etat.tag) res = res.filter((f) => f.tags.includes(Number(etat.tag)));
       if (etat.public) res = res.filter((f) => f.publics.includes(etat.public));
     }
-    if (Number(etat.periode) > 0) res = res.filter((f) => f.dateTri >= now - Number(etat.periode) * 86400);
+    // « gardees » : ouvertes depuis que le filtre est mis, elles ne quittent pas la liste pendant qu'on les lit
+    if (etat.nonLues) res = res.filter((f) => f.nonLue || (etat.gardees && etat.gardees.has(f.id)));
+    if (Number(etat.periode) > 0 && !etat.nonLues) res = res.filter((f) => f.dateTri >= now - Number(etat.periode) * 86400);
     const mots = normaliserTexte(etat.recherche).split(" ").filter(Boolean);
     if (mots.length) res = res.filter((f) => mots.every((m) => f.recherche.includes(m)));
     return res.sort(parJourPuisSource);
@@ -453,7 +503,7 @@
   const api = {
     COLONNES, TABLES, VALEURS, lignes, liste, versListe, normaliserTexte, normaliserLien, lireConfig, emailConnecte, preparer, droits,
     fichesAffichees, blocs, actionGarder, actionEcarter, texteAffichable, nettoyerTexte, articlesCites, debutDuTexte, controlerSignalement, controlerQualification, obligatoires, actionSignalement, demandeConfirmation, actionQualification,
-    actionRejet, actionLecture, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
+    actionRejet, actionLecture, nonLues, actionsPremierReperes, actionsToutLu, actionSujets, actionRelance, actionConfirmation, actionAnnulerConfirmation, confirmationsPourMoi, confirmationsEnAttente, attendConfirmation,
     siteDuLien, sourcesDuLien, actionNouvelleSource, trouverTag, aDecider, actionRetirerTheme, aDemandeConfirmation, issueProposition, actionDemanderIa, pageARelire, actionRedemanderIa, actionsTexteFourni,
     avecCites, lireCites, actionCorrection, actionCorrectionTexte,
   };
